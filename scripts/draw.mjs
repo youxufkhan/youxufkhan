@@ -96,7 +96,7 @@ function key(d, x, y, w, h, icon, text, size, { end, pad = 26, ink = d.c.silk } 
 }
 // a join between two metal parts. Images that sit side by side are cut exactly here, so a hairline between them looks like the join
 const joint = (d, x1, y1, x2, y2) => { const v = x1 === x2; return rect(x1 - (v ? 1.3 : 0), y1 - (v ? 0 : 1.3), v ? 1.3 : x2 - x1, v ? y2 - y1 : 1.3, d.c.lo, 0, 'fill-opacity=".7"') + rect(x1, y1, v ? 1.1 : x2 - x1, v ? y2 - y1 : 1.1, d.c.hi, 0, 'fill-opacity=".45"'); };
-// GitHub shows the page 846 px wide on a desktop; a cut on an even pixel there stays sharp at 100, 150 and 200% scaling
+// the profile column is 846 px wide on a desktop; cut on whole pixels there
 const sharp = x => r(Math.round(x * 423 / 830) * 830 / 423);
 const lamp = (d, x, y, col = d.c.led, R = 4.5) => circ(x, y, R + 2, '#000', 'fill-opacity=".55"') + circ(x, y, R, col) + circ(x - R * .3, y - R * .35, R * .35, '#fff', 'fill-opacity=".8"');
 const screw = (x, y, R, a) => circ(x, y + 1, R + 1, '#000', 'fill-opacity=".5"') + circ(x, y, R, '#8a9096') + circ(x + R * .12, y + R * .15, R * .86, '#2a2d30') + `<path d="M${r(-R * .6)} 0H${r(R * .6)}M0 ${r(-R * .6)}V${r(R * .6)}" stroke="#8a9096" stroke-width="${r(R * .26)}" transform="translate(${x} ${y}) rotate(${a})"/>`;
