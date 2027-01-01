@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load, shape, streak, ME } from './build.mjs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { load, main, readme, render, shape, streak, ME } from './build.mjs';
 
 // a made-up account: `n(i)` is the count for day i, `weeks` columns ending on `end`
-export function fixture({ weeks = 53, end = '2027-01-01', n = () => 1, prs, stars = 5 } = {}) {
+function fixture({ weeks = 53, end = '2027-01-01', n = () => 1, prs, stars = 5 } = {}) {
   const last = Date.parse(end), lastWeekday = new Date(last).getUTCDay(), count = (weeks - 1) * 7 + lastWeekday + 1;
   const days = Array.from({ length: count }, (_, i) => ({ date: new Date(last - (count - 1 - i) * 864e5).toISOString().slice(0, 10), contributionCount: n(count - 1 - i) }));
   const cols = []; for (let i = 0; i < days.length; i += 7) cols.push({ firstDay: days[i].date, contributionDays: days.slice(i, i + 7) });
@@ -13,8 +16,8 @@ export function fixture({ weeks = 53, end = '2027-01-01', n = () => 1, prs, star
     prs: prs ?? [pr(1)],
   };
 }
-export const pr = (number, over = {}, repo = {}) => ({ number, title: `Fix thing ${number}`, url: `https://github.com/acme/tool/pull/${number}`, mergedAt: '2026-11-30T09:00:00Z', ...over, repository: { name: 'tool', nameWithOwner: 'acme/tool', stargazerCount: 1000 - number, isPrivate: false, ...repo } });
-export const answer = ({ user, prs }, over = {}) => async () => new Response(JSON.stringify({ data: { user, search: { issueCount: prs.length, pageInfo: { hasNextPage: false }, nodes: prs } }, ...over }));
+const pr = (number, over = {}, repo = {}) => ({ number, title: `Fix thing ${number}`, url: `https://github.com/acme/tool/pull/${number}`, mergedAt: '2026-11-30T09:00:00Z', ...over, repository: { name: 'tool', nameWithOwner: 'acme/tool', stargazerCount: 1000 - number, isPrivate: false, ...repo } });
+const answer = ({ user, prs }, over = {}) => async () => new Response(JSON.stringify({ data: { user, search: { issueCount: prs.length, pageInfo: { hasNextPage: false }, nodes: prs } }, ...over }));
 
 test('bars add up to the number on the display, with 53 or 54 columns', () => {
   for (const weeks of [53, 54]) {
@@ -59,4 +62,42 @@ test('empty or odd answers are refused', async () => {
   await assert.rejects(load('x', async () => new Response('Bad credentials', { status: 401 })), /401/);
   await assert.rejects(load('x', answer(fixture(), { data: null })), /without data/);
   await assert.rejects(load('x', answer(fixture(), { errors: [{ message: 'rate limited' }] })), /rate limited/);
+});
+
+const LONG = 'Resolve <relative> "paths" & `configs` in Husky hooks, workspaces and monorepos from the repository root instead of the current directory 🚀';
+const CASES = {
+  'nothing this week': fixture({ n: i => i < 7 ? 0 : 4 }),
+  'one contribution all year': fixture({ n: i => i === 200 ? 1 : 0 }),
+  'very busy, 54 columns, big star counts': fixture({ weeks: 54, n: i => 90 + i % 400, stars: 98765 }),
+  'new year': fixture({ end: '2027-01-01' }), 'end of year': fixture({ end: '2026-12-31' }), 'middle of a month': fixture({ end: '2027-06-16' }),
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(k => [`${k} merged, long titles`, fixture({ prs: Array.from({ length: k }, (_, i) => pr(12345 + i, { title: LONG }, { name: 'a-very-long-repository-name-indeed', stargazerCount: 234567 })) })])),
+};
+for (const [name, raw] of Object.entries(CASES)) test(`draws: ${name}`, () => {
+  const data = shape(raw), files = render(data), page = readme(data);
+  for (const [f, d] of Object.entries(files)) {
+    const svg = d.out();
+    assert.deepEqual(d.bad, [], f); assert.ok(d.min >= 13, `${f} has ${d.min} text`);
+    assert.doesNotMatch(svg, /NaN|undefined|Infinity|null/, f);
+    assert.ok(page.includes(`assets/${f}`), `${f} is not on the page`);
+  }
+  for (const [, f] of page.matchAll(/"assets\/([^"]+)"/g)) assert.ok(files[f], `${f} is missing`);
+  // pictures that touch fill whole rows, never more
+  for (const [block] of page.matchAll(/^<p>.*<\/p>$/gm)) for (const at of [/max-width: 900px\)" srcset="[^"]+" width="([\d.]+)%/g, /<img src="[^"]+" width="([\d.]+)%/g]) {
+    let row = 0; for (const [, w] of block.matchAll(at)) { row += +w; assert.ok(row < 100.001, 'a row is too wide'); if (row > 99.99) row = 0; } assert.equal(row, 0, 'a row is not full');
+  }
+  assert.doesNotMatch(page, /<relative>|🚀.*<\/relative>/);
+});
+
+test('bars are drawn to scale and the best week is the tallest', () => {
+  const d = shape(fixture({ n: i => i < 200 ? 1 : 3 })), svg = render(d)['hero-desktop-dark.svg'].out(), segments = svg.match(/h10\.01v/g).length;
+  assert.equal(segments, d.weeks.reduce((t, w) => t + Math.max(1, Math.round(22 * w.n / d.best.n)), 0));
+});
+
+test('a failed run changes nothing; a good run clears old pull requests', async () => {
+  const dir = mkdtempSync(`${tmpdir()}/profile-`), root = pathToFileURL(`${dir}/`); mkdirSync(`${dir}/assets`);
+  writeFileSync(`${dir}/assets/merged-6-desktop-dark.svg`, 'old'); writeFileSync(`${dir}/assets/photo.jpeg`, 'mine'); writeFileSync(`${dir}/README.md`, 'old');
+  for (const post of [async () => new Response('', { status: 401 }), answer(fixture(), { data: null }), answer(fixture({ n: () => 0 }))]) await assert.rejects(main({ token: 'x', post, root }));
+  assert.deepEqual(readdirSync(`${dir}/assets`), ['merged-6-desktop-dark.svg', 'photo.jpeg']); assert.equal(readFileSync(`${dir}/README.md`, 'utf8'), 'old');
+  await main({ token: 'x', post: answer(fixture()), root });
+  const now = readdirSync(`${dir}/assets`); assert.ok(!now.includes('merged-6-desktop-dark.svg')); assert.ok(now.includes('photo.jpeg')); assert.ok(now.includes('merged-1-desktop-dark.svg'));
 });

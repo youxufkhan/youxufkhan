@@ -1,7 +1,8 @@
 // Builds the whole profile: fetches from GitHub, draws assets/*.svg and writes README.md.
 // Run: GITHUB_TOKEN=... node scripts/build.mjs   (Node built-ins only)
-import { readdirSync, readFileSync, rmSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import * as draw from './draw.mjs';
 
 // ---------- fixed text, edit by hand ----------
 export const ME = {
@@ -12,8 +13,8 @@ export const ME = {
   years: 9,
   // the first two get the large unit
   projects: [
-    { repo: 'carozerra', name: 'Carozerra', url: 'https://carozerra.yousufkhan.uk/', urlText: 'Open it in your browser', text: 'Brings old Pioneer car-stereo animations back to life, in your browser or on a Linux desktop.' },
-    { repo: 'preen', name: 'Preen', url: 'https://preen.yousufkhan.uk/', urlText: 'Read the guide', text: 'Cleans Linux and uninstalls apps with their leftovers. Shows everything before it removes anything.' },
+    { repo: 'carozerra', name: 'Carozerra', url: 'https://carozerra.yousufkhan.uk/', urlText: 'Open Carozerra in your browser', text: 'Brings old Pioneer car-stereo animations back to life, in your browser or on a Linux desktop.' },
+    { repo: 'preen', name: 'Preen', url: 'https://preen.yousufkhan.uk/', urlText: 'Read the Preen guide', text: 'Cleans Linux and uninstalls apps with their leftovers. Shows everything before it removes anything.' },
     { repo: 'tokenplan', name: 'TokenPlan', text: 'Compares the prices of AI coding plans and APIs in four currencies.' },
     { repo: 'awesome-ai-coding', name: 'awesome-ai-coding', text: 'A curated list of AI coding tools, plugins and skills.' },
     { repo: 'always-pnpm', name: 'always-pnpm', text: 'Stops AI coding agents running npm in your pnpm repo.' },
@@ -131,9 +132,81 @@ export function streak(days) {
   return n;
 }
 
-export async function main(token = process.env.GITHUB_TOKEN, post = fetch) {
-  const data = shape(await load(token, post));
-  console.log(`total ${data.total} over ${data.weeks.length} weeks, streak ${data.streak}, merged: ${data.merged.map(p => `${p.full}#${p.number}`).join(', ')}`);
+// ---------- page ----------
+// name -> how to draw it, for every image on the page
+export function pieces(data) {
+  const all = { hero: draw.hero, 'hero-years': draw.heroKnob }, each = (list, name, fn) => list.forEach((_, i) => { all[name(i)] = (...a) => fn(...a, i); });
+  const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  each(ME.projects, i => `key-${ME.projects[i].repo}`, draw.heroKey);
+  each(ME.projects, i => `project-${ME.projects[i].repo}`, (...a) => (a[4] < 2 ? draw.featured : draw.small)(...a));
+  all['merged-top'] = draw.mergedTop; each(data.merged, i => `merged-${i + 1}`, draw.mergedPlate); all['merged-end'] = draw.mergedEnd;
+  Object.assign(all, { patreon: draw.patreon, activity: draw.activity, stack: draw.stack });
+  each(ME.socials, i => `social-${slug(ME.socials[i][0])}`, draw.social);
+  return all;
+}
+export function render(data) {
+  const files = {};
+  for (const [name, fn] of Object.entries(pieces(data))) for (const phone of [false, true]) for (const theme of ['dark', 'light']) files[`${name}-${phone ? 'phone' : 'desktop'}-${theme}.svg`] = fn(data, ME, theme, phone);
+  return files;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+// one image for each width and theme; `wide` and `narrow` are the share of the page width it takes
+function picture(name, alt, url, wide = 100, narrow = 100) {
+  const src = (size, theme) => `assets/${name}-${size}-${theme}.svg`, pc = n => `${+n.toFixed(4)}%`, small = '(max-width: 900px)', dark = '(prefers-color-scheme: dark)';
+  const img = `<picture><source media="${small} and ${dark}" srcset="${src('phone', 'dark')}" width="${pc(narrow)}"><source media="${small}" srcset="${src('phone', 'light')}" width="${pc(narrow)}"><source media="${dark}" srcset="${src('desktop', 'dark')}" width="${pc(wide)}"><img src="${src('desktop', 'light')}" width="${pc(wide)}" align="top" alt="${draw.esc(alt)}"></picture>`;
+  return url ? `<a href="${draw.esc(url)}">${img}</a>` : img;
+}
+const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`;
+export function readme(data) {
+  const { fmt, count, day } = draw, desk = draw.heroLayout(data, ME, false), tel = draw.heroLayout(data, ME, true), slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const facts = p => [p.language, count(p.stars, 'star'), count(p.forks, 'fork'), p.version && `version ${p.version.replace(/^v(?=\d)/, '')}`].filter(Boolean).join(', ');
+  const project = (p, i) => picture(`project-${p.repo}`, `${i < 2 ? 'Featured project: ' : ''}${p.name}. ${p.text} ${facts(p)}. View ${p.full} on GitHub.`, p.repoUrl, i < 2 ? 100 : 50);
+  // pictures that touch have nothing between them, not even a line break
+  const block = (...a) => `<p>${a.join('')}</p>`;
+  return `<!-- Written by scripts/build.mjs every day. Edit the fixed text at the top of that file, not here. -->
+
+${block(
+    picture('hero', `${ME.name}. ${ME.headline} ${ME.country}. ${count(data.total, 'contribution')} in the last year, one bar a week. Best week: ${fmt(data.best.n)}, from ${day(data.best.start)}.`),
+    picture('hero-years', `${ME.years}+ years of experience`, '', desk.knob, tel.knob),
+    ...data.projects.map((p, i) => picture(`key-${p.repo}`, `${p.name} on GitHub`, p.repoUrl, desk.keys[i], tel.keys[i])))}
+
+${data.projects.slice(0, 2).map((p, i) => `${block(project(p, i))}\n\n[${p.urlText}](${p.url})`).join('\n\n')}
+
+${block(...data.projects.slice(2).map((p, i) => project(p, i + 2)))}
+
+${block(picture('merged-top', 'Merged into other projects'),
+    ...data.merged.map((p, i) => picture(`merged-${i + 1}`, `${p.full} #${p.number}: ${p.title}. Merged ${day(p.date)}. The project has ${count(p.stars, 'star')}.`, p.url, draw.mergedWide(data, false, i) ? 100 : 50)),
+    picture('merged-end', ''))}
+
+${block(picture('patreon', 'Support my open-source work on Patreon: $3 monthly or $5 one-time', ME.patreon.url))}
+
+${ME.patreon.text}
+
+${block(picture('activity', `Activity. ${count(data.total, 'contribution')} in the last year. Best week: ${fmt(data.best.n)}, from ${day(data.best.start)}. Current streak: ${count(data.streak, 'day')}. Languages in my public repositories, by size: ${list(data.languages.map(l => `${l.name} ${l.share < .01 ? 'under 1' : Math.round(l.share * 100)}%`))}. Latest public work: ${data.latest.name}, ${day(data.latest.date)}.`, `https://github.com/${ME.login}?tab=repositories`))}
+
+${block(picture('stack', `Tech stack. ${ME.stack.map(([k, v]) => `${k}: ${list(v)}.`).join(' ')}`))}
+
+${block(...ME.socials.map(([name, url]) => picture(`social-${slug(name)}`, name, url, 100 / ME.socials.length, 50)))}
+
+${ME.country}, ${ME.years}+ years, open to work.
+
+<img src="https://komarev.com/ghpvc/?username=youxufkhan&style=for-the-badge&color=00D9FF&label=Profile+Views" alt="Profile views">
+
+<a href="https://u8views.com/github/youxufkhan"><img src="https://u8views.com/api/v1/github/profiles/32437099/views/day-week-month-total-count.svg" alt="Profile views by day, week, month and in total"></a>
+`;
+}
+
+const ROOT = new URL('../', import.meta.url);
+export async function main({ token = process.env.GITHUB_TOKEN, post = fetch, root = ROOT } = {}) {
+  const data = shape(await load(token, post));
+  // everything is drawn before anything is written, so a failure leaves the last good page alone
+  const files = Object.entries(render(data)).map(([name, d]) => [name, d.out()]), page = readme(data), assets = new URL('assets/', root);
+  mkdirSync(assets, { recursive: true });
+  for (const [name, svg] of files) writeFileSync(new URL(name, assets), svg);
+  const now = new Set(files.map(f => f[0]));
+  for (const f of readdirSync(assets)) if (/^merged-\d+-/.test(f) && !now.has(f)) rmSync(new URL(f, assets));
+  writeFileSync(new URL('README.md', root), page);
+  console.log(`total ${data.total} over ${data.weeks.length} weeks, streak ${data.streak}, merged: ${data.merged.map(p => `${p.full}#${p.number}`).join(', ')}, ${files.length} images`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
