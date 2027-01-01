@@ -154,7 +154,8 @@ export function render(data) {
 function picture(name, alt, url, wide = 100, narrow = 100) {
   const src = (size, theme) => `assets/${name}-${size}-${theme}.svg`, pc = n => `${+n.toFixed(4)}%`, small = '(max-width: 900px)', dark = '(prefers-color-scheme: dark)';
   // GitHub swaps any rule spelled "prefers-color-scheme: dark" for the reader's GitHub theme and loses the width part with it,
-  // so the phone rule is spelled without the space: a desktop reader never gets phone pictures
+  // so the phone rule is spelled without the space: a desktop reader never gets phone pictures.
+  // shortcut: phones then follow the system theme, not a different GitHub theme; GitHub offers no rule that carries both
   const img = `<picture><source media="${small} and ${dark.replace(' ', '')}" srcset="${src('phone', 'dark')}" width="${pc(narrow)}"><source media="${small}" srcset="${src('phone', 'light')}" width="${pc(narrow)}"><source media="${dark}" srcset="${src('desktop', 'dark')}" width="${pc(wide)}"><img src="${src('desktop', 'light')}" width="${pc(wide)}" align="top" alt="${draw.esc(alt)}"></picture>`;
   return url ? `<a href="${draw.esc(url)}">${img}</a>` : img;
 }
