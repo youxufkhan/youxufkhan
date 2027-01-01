@@ -218,22 +218,24 @@ function stats(d, items, x, y, size, max, ink) {
   return items.map(([i, l]) => { const s = (i === 'dot' ? circ(x + size / 2, y - size * .35, size * .33, d.c.led) : i ? d.icon(i, x, y - size * .85, size, ink) : '') + d.t('bold', l, x + (i ? ic(size) : 0), y, size, { fill: ink }); x += (i ? ic(size) : 0) + d.tw('bold', l, size) + gap; return s; }).join('');
 }
 const facts = (p, zeros) => [(zeros || p.stars) && ['star', count(p.stars, 'star')], (zeros || p.forks) && ['fork', count(p.forks, 'fork')], p.language && ['dot', p.language], p.version && ['', `Version ${version(p.version)}`]].filter(Boolean);
+// Every loop changes in steps, a few times a second. A smooth fade makes browsers repaint the whole picture 60 times a second.
 // the real clip from the project: rests on its first frame, drives on, dissolves back to the start
 function clip(d, x, y, k) {
-  const [bg, ...lv] = d.c.clip, n = CLIP.length, rest = 3, fps = 6, fade = 1, T = rest + (n - 1) / fps + fade, pc = t => r(t / T * 100);
-  const frame = (f, dy = 0) => f.map((q, i) => `<path d="${q}" stroke="${lv[i]}"${dy ? ` transform="translate(0 ${dy})"` : ''}/>`).join('');
-  d.def(`<clipPath id="lcd"><path d="M0 0H128V32H0z"/></clipPath><pattern id="grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M0 0H1V.12H.12V1H0z" fill="${bg}"/></pattern>`);
-  d.css = '.back{opacity:0}';
-  d.motion = `.film{animation:film ${r(T)}s step-end infinite}.back{animation:back ${r(T)}s linear infinite}@keyframes film{0%{transform:none}${CLIP.slice(1).map((_, i) => `${pc(rest + i / fps)}%{transform:translateY(${-32 * (i + 1)}px)}`).join('')}}@keyframes back{0%,${pc(T - fade)}%{opacity:0}100%{opacity:1}}`;
-  return `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 0H128V32H0z" fill="${bg}"/><g clip-path="url(#lcd)" stroke-width="1.03"><g class="film"><g transform="translate(0 .5)">${CLIP.map((f, i) => frame(f, 32 * i)).join('')}</g></g><g class="back"><path d="M0 0H128V32H0z" fill="${bg}"/><g transform="translate(0 .5)">${frame(CLIP[0])}</g></g></g><path d="M0 0H128V32H0z" fill="url(#grid)"/></g>`;
+  const [bg, ...lv] = d.c.clip, n = CLIP.length, rest = 4, fps = 5, T = rest + n / fps + .6, pc = t => r(t / T * 100);
+  const frame = (f, a = '') => `<g ${a}><path d="M0 0H128V32H0z" fill="${bg}"/><g transform="translate(0 .5)">${f.map((q, i) => `<path d="${q}" stroke="${lv[i]}"/>`).join('')}</g></g>`;
+  d.def(`<pattern id="grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M0 0H1V.12H.12V1H0z" fill="${bg}"/></pattern>`);
+  d.css = '.f{visibility:hidden}';
+  // each frame shows for one step; the last one stays while it fades out over the first
+  d.motion = `.f{animation:f ${r(T)}s step-end infinite}@keyframes f{0%{visibility:visible}${pc(1 / fps)}%{visibility:hidden}}.z{animation-name:z}@keyframes z{0%{visibility:visible}${pc(1 / fps)}%{opacity:.75}${pc(1 / fps + .2)}%{opacity:.5}${pc(1 / fps + .4)}%{opacity:.25}${pc(1 / fps + .6)}%{visibility:hidden}}`;
+  return `<g transform="translate(${x} ${y}) scale(${k})" stroke-width="1.03">${frame(CLIP[0])}${CLIP.slice(1).map((f, i) => frame(f, `class="f${i === n - 2 ? ' z' : ''}" style="animation-delay:${r(rest + i / fps)}s"`)).join('')}<path d="M0 0H128V32H0z" fill="url(#grid)"/></g>`;
 }
 // Preen's "Clean" page: the biggest items it found, bars to scale
 function scan(d, ex, x, y, w, size, pitch) {
   const { c } = d, max = Math.max(...ex.rows.map(q => q[1])), bx = x + size * 7.4, bw = w - size * 12.4; let s = d.t('bold', `${ex.total} can be cleaned`, x, y + size, size + 4, { fill: c.amber }) + d.t('text', 'example scan', x + w, y + size, size, { fill: c.dim, anchor: 'end' });
   d.def(`<pattern id="seg" width="7" height="12" patternUnits="userSpaceOnUse" patternTransform="translate(${r(bx)} 0)"><path d="M0 0h5.4v12H0z" fill="${c.ghost}"/></pattern><pattern id="on" width="7" height="12" patternUnits="userSpaceOnUse" patternTransform="translate(${r(bx)} 0)"><path d="M0 0h5.4v12H0z" fill="${c.vfd}"/></pattern>`);
   ex.rows.forEach(([name, n, label], i) => { const Y = y + size + pitch * (i + 1) + 4, cells = Math.max(1, Math.round(bw / 7 * n / max)); s += d.t('text', name, x, Y, size, { fill: c.dim }) + rect(bx, Y - size * .72, Math.floor(bw / 7) * 7, size * .72, 'url(#seg)') + rect(bx, Y - size * .72, cells * 7, size * .72, 'url(#on)') + d.t('bold', label, x + w, Y, size, { fill: c.vfd, anchor: 'end' }); });
-  // the scan light walks down the list, then waits
-  const top = y + size + pitch * .28; d.css = '.scan{opacity:0}'; d.motion = `.scan{animation:scan 11s linear infinite}@keyframes scan{0%,12%{opacity:0;transform:none}16%{opacity:.16}52%{opacity:.16}56%,100%{opacity:0;transform:translateY(${r(pitch * (ex.rows.length - 1))}px)}}`;
+  // the scan light walks down the list a row at a time, then waits
+  const top = y + size + pitch * .28, rows = ex.rows.length; d.css = '.scan{opacity:0}'; d.motion = `.scan{animation:scan 12s step-end infinite}@keyframes scan{0%{opacity:0}${ex.rows.map((_, i) => `${15 + i * 8}%{opacity:.16;transform:translateY(${r(pitch * i)}px)}`).join('')}${15 + rows * 8}%{opacity:0}}`;
   return s + `<g class="scan">${rect(x - 8, top + 4, w + 16, pitch, c.vfd, 4)}</g>`;
 }
 export function featured(data, me, theme, phone, i) {
@@ -292,7 +294,7 @@ export function mergedPlate(data, me, theme, phone, i) {
     path(`M${jx - 13} ${jy - 13}h26v34l-5 12h-16l-5-12z`, 'url(#plug)', 'stroke="#000" stroke-opacity=".45" stroke-width="1.2"'), line([0, 1, 2, 3].map(q => `M${jx - 12} ${jy - 3 + q * 6}h24`).join(''), '#000', 2, .3));
   // signal lamp: breathes slowly, each one at its own moment
   const X = x + 84, mw = w - 106, ink = '#14171a', num = `#${p.number}`, nw = d.tw('bold', num, 19);
-  d.motion = `.sig{animation:sig 9s ease-in-out ${r(-2 - i * 2.6)}s infinite}@keyframes sig{0%,38%,100%{opacity:1}19%{opacity:.25}}`;
+  d.motion = `.sig{animation:sig 9s step-end ${r(-2 - i * 2.6)}s infinite}@keyframes sig{${[1, .8, .6, .45, .3, .45, .6, .8, 1].map((o, j) => `${j * 4}%{opacity:${o}}`).join('')}}`;
   d.add(circ(x + 69, y + 18, 5.5, '#14171a'), circ(x + 69, y + 18, 3.6, '#5a1a08'), `<g class="sig">${circ(x + 69, y + 18, 3.6, '#ff8a3c')}${circ(x + 68, y + 17, 1.2, '#fff')}</g>`);
   d.add(d.t('bold', p.repo, X, y + 40, 25, { fill: ink, max: mw - nw - 42 }), d.icon('out', x + w - 38, y + 24, 15, ink), d.t('bold', num, x + w - 45, y + 38, 19, { fill: '#9c1f0c', anchor: 'end' }), d.p('text', p.title, X, y + 66, 17, mw, 22, { fill: ink, most: phone ? 3 : 2 }), line(`M${X} ${y + h - 42}h${mw}`, ink, 1, .35),
     d.t('text', `Merged ${day(p.date)}`, X, y + h - 19, 15.5, { fill: ink }), d.icon('star', x + w - 22 - d.tw('bold', fmt(p.stars), 15.5) - 21, y + h - 32, 15, ink), d.t('bold', fmt(p.stars), x + w - 22, y + h - 19, 15.5, { fill: ink, anchor: 'end' }));
