@@ -8,7 +8,7 @@ import * as draw from './draw.mjs';
 export const ME = {
   login: 'youxufkhan',
   name: 'Yousuf Khan',
-  headline: 'I make open-source tools for Linux, old car stereos and AI coding.',
+  headline: 'I got tired of waiting for someone else to build it',
   country: 'Pakistan',
   years: 9,
   // the first two get the large unit, with a key to their own site
@@ -171,7 +171,7 @@ export function readme(data) {
   return `<!-- Written by scripts/build.mjs every day. Edit the fixed text at the top of that file, not here. -->
 
 ${block(
-    picture('hero', `${ME.name}. ${ME.headline} ${ME.country}. ${count(data.total, 'contribution')} in the last year, one bar a week. Best week: ${fmt(data.best.n)}, from ${day(data.best.start)}.`),
+    picture('hero', `${ME.name}. ${ME.headline}. ${ME.country}. ${count(data.total, 'contribution')} in the last year, one bar a week. Best week: ${fmt(data.best.n)}, from ${day(data.best.start)}.`),
     picture('hero-years', `${ME.years}+ years of experience`, '', desk.knob, tel.knob),
     ...data.projects.map((p, i) => picture(`key-${p.repo}`, `${p.name} on GitHub`, p.repoUrl, desk.keys[i], tel.keys[i])))}
 

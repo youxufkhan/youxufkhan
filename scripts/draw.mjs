@@ -174,10 +174,12 @@ export function heroLayout(data, me, phone) {
   return { x, w, cuts, display: 100, knob: cuts[1] / 8.3, keys: w.map((_, i) => (cuts[i + 2] - cuts[i + 1]) / 8.3) };
 }
 export function hero(data, me, theme, phone) {
-  const S = phone ? H2 : H1, { w: W, h: H } = S, title = `${me.name}. ${me.headline} ${count(data.total, 'contribution')} in the last year.`;
-  const d = unit(theme, W, H, title, { view: [0, 0, W, S.cut], rx: phone ? 16 : 20 }), { c } = d, tag = me.headline.replace(/\.$/, ''); d.motion = analyserMotion();
+  const S = phone ? H2 : H1, { w: W, h: H } = S, title = `${me.name}. ${me.headline}. ${count(data.total, 'contribution')} in the last year.`;
+  const d = unit(theme, W, H, title, { view: [0, 0, W, S.cut], rx: phone ? 16 : 20 }), { c } = d, tag = me.headline; d.motion = analyserMotion();
   d.add(joint(d, 3, S.cut, W - 3, S.cut));
-  const headline = matrixWrap(tag, 24); if (phone && headline.length > 3) d.bad.push('the headline needs more than three lines');
+  // the dots grow until the headline fills the display: one line on a desktop, three even lines on a phone
+  let n = 12; while (n < 24 && matrixWrap(tag, n).length > 3) n++;
+  const headline = matrixWrap(tag, n), dot = phone ? Math.min(2.45, 295 / (n * 6 + 1)) : Math.min(2.4, 734.7 / (tag.length * 6 + 1)); if (phone ? headline.length > 3 || headline.some(l => l.length > n) : dot < 1.8) d.bad.push('the headline is too long');
   const num = digits(fmt(data.total), phone ? 38 : data.total < 1e4 ? 54 : 46, c.vfd2, c.ghost);
   const slot = (x, y, w, h) => rect(x, y, w, h, c.lo, h / 2) + rect(x + 1, y + h - 1.5, w - 2, 1.5, c.hi, 1, 'fill-opacity=".5"');
   if (!phone) {
@@ -185,13 +187,13 @@ export function hero(data, me, theme, phone) {
     const n = matrix(d, 48, 76, 7.8, 68, []), best = `Best week ${fmt(data.best.n)}`, bw = d.tw('bold', best, 13.5), bx = 84 + (data.weeks.indexOf(data.best) + .4) * 698 / data.weeks.length;
     display(d, 18, 48, 794, 322, n + glow(lit(48, 76, 7.8, [[me.name, 0]], c.vfd), c.vfd)
       + num.at(776 - num.w, 76) + d.t('bold', 'contributions in the last year', 782, 153, 13.5, { fill: c.dim, anchor: 'end' })
-      + matrix(d, 48, 166, 1.86, 395, [[tag, c.amber]], { f: .86 })
+      + matrix(d, 48, 166, dot, Math.round(734.7 / dot), [[tag, c.amber]], { f: .86 })
       + d.t('bold', best, Math.min(782 - bw, Math.max(84, bx - bw / 2)), 205, 13.5, { fill: c.vfd2 }) + analyser(d, data, 84, 212, 698, 122, { segs: 22, hot: 18, size: 13, apart: 3 }));
   } else {
     d.add(d.t('wide', me.login, 18, 31, 14, { fill: c.silk }), d.t('text', me.country, 332, 31, 16, { fill: c.silk, anchor: 'end' }), slot(18, 42, 314, 9));
     const [first, ...rest] = me.name.split(' ');
     display(d, 12, 61, 326, 384, matrix(d, 27, 80, 7.4, 40, [], { rows: 15 }) + glow(lit(27, 80, 7.4, [[first, 0], [rest.join(' '), 8]], c.vfd), c.vfd)
-      + matrix(d, 27, 208, 2.02, 146, headline.map((l, i) => [l, c.amber, i * 9]), { rows: 25, f: .86 })
+      + matrix(d, 27, 203, dot, Math.round(295 / dot), headline.map((l, i) => [l, c.amber, i * 9]), { rows: 25, f: .86 })
       + num.at(27, 276) + d.t('bold', 'contributions', 27 + num.w + 16, 292, 16, { fill: c.dim }) + d.t('bold', 'in the last year', 27 + num.w + 16, 312, 16, { fill: c.dim })
       + analyser(d, data, 58, 326, 266, 84, { segs: 18, hot: 15, size: 14, apart: 7 }), 7);
   }
