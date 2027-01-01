@@ -153,7 +153,9 @@ export function render(data) {
 // one image for each width and theme; `wide` and `narrow` are the share of the page width it takes
 function picture(name, alt, url, wide = 100, narrow = 100) {
   const src = (size, theme) => `assets/${name}-${size}-${theme}.svg`, pc = n => `${+n.toFixed(4)}%`, small = '(max-width: 900px)', dark = '(prefers-color-scheme: dark)';
-  const img = `<picture><source media="${small} and ${dark}" srcset="${src('phone', 'dark')}" width="${pc(narrow)}"><source media="${small}" srcset="${src('phone', 'light')}" width="${pc(narrow)}"><source media="${dark}" srcset="${src('desktop', 'dark')}" width="${pc(wide)}"><img src="${src('desktop', 'light')}" width="${pc(wide)}" align="top" alt="${draw.esc(alt)}"></picture>`;
+  // GitHub swaps any rule spelled "prefers-color-scheme: dark" for the reader's GitHub theme and loses the width part with it,
+  // so the phone rule is spelled without the space: a desktop reader never gets phone pictures
+  const img = `<picture><source media="${small} and ${dark.replace(' ', '')}" srcset="${src('phone', 'dark')}" width="${pc(narrow)}"><source media="${small}" srcset="${src('phone', 'light')}" width="${pc(narrow)}"><source media="${dark}" srcset="${src('desktop', 'dark')}" width="${pc(wide)}"><img src="${src('desktop', 'light')}" width="${pc(wide)}" align="top" alt="${draw.esc(alt)}"></picture>`;
   return url ? `<a href="${draw.esc(url)}">${img}</a>` : img;
 }
 const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`;
