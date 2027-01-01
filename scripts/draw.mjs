@@ -85,9 +85,10 @@ function display(d, x, y, w, h, inner, m = 9) {
     rect(X, Y, W, Math.min(14, H * .12), 'url(#inshade)', 7), rect(X + 1, Y + 1, W - 2, H * .34, 'url(#sheen)', 7), rect(X + .5, Y + .5, W - 1, H - 1, 'none', 7, 'stroke="#fff" stroke-opacity=".13"'), line(`M${X + 7} ${Y + H - .3}H${X + W - 7}`, '#fff', 1, .28));
 }
 // preset key: wider at the top, sits in a dark seam; an icon and a name are printed on it
-function key(d, x, y, w, h, icon, text, size, { end } = {}) {
+function key(d, x, y, w, h, icon, text, size, { end, pad = 26 } = {}) {
   const { c } = d, k = 5, cap = (o, b) => `M${r(x - o)} ${y - o}H${r(x + w + o)}L${r(x + w - k + o)} ${y + h - 3 + b}q-.6 3-4 3H${r(x + k + 4)}q-3.4 0-4-3z`;
-  const i = icon ? size + 7 : 0, e = end ? size + 5 : 0, room = w - 16 - i - e; while (size > 13 && d.tw('bold', text, size) > room) size -= .25;
+  const i = icon ? size + 6 : 0, e = end ? size + 5 : 0, room = w - pad - i - e; while (size > 13 && d.tw('bold', text, size) > room) size -= .25;
+  if (d.tw('bold', text, size) > room) d.bad.push(`"${text}" does not fit its key`);
   const tw = Math.min(room, d.tw('bold', text, size)), x0 = x + (w - tw - i - e) / 2, cy = y + h / 2 - .5;
   return path(cap(2.5, 2.5), c.lo, 'fill-opacity=".85"') + path(cap(0, 2.6), c.keyLo) + path(cap(0, 0), 'url(#key)') + line(`M${r(x + 1)} ${y + .8}H${r(x + w - 1)}`, '#fff', 1.2, .55) + line(`M${r(x + k + 4)} ${y + h - .6}H${r(x + w - k - 4)}`, '#000', 1, .35)
     + (icon ? d.icon(icon, x0, cy - size / 2 - .5, size + 1, c.silk) : '') + d.t('bold', text, x0 + i, cy + size * .36, size, { fill: c.silk, max: room }) + (end ? d.icon(end, x0 + i + tw + 6, cy - size / 2 + .5, size - 1, c.silk2) : '');
@@ -159,7 +160,7 @@ function analyser(d, data, x, y, w, h, { segs, hot, size, apart }) {
 const glow = (s, col) => `<g stroke="${col}" stroke-linejoin="round" stroke-opacity=".042" fill-opacity="0">${[17, 13, 10, 7, 4].map(w => `<g stroke-width="${w}">${s}</g>`).join('')}</g>${s}`;
 
 // ---------- hero: display on top, then one image per key ----------
-const H1 = { w: 830, h: 482, cut: 374, keyY: 406, keyH: 36 }, H2 = { w: 350, h: 624, cut: 452, scale: 34, row: 43, keyH: 33 };
+const H1 = { w: 830, h: 482, cut: 374, keyY: 402, keyH: 46 }, H2 = { w: 350, h: 624, cut: 452, scale: 34, row: 43, keyH: 33 };
 export function heroLayout(data, me, phone) {
   if (phone) return { display: 100, knob: 100, keys: me.projects.map(() => 50) };
   const d = new Doc(830, 482, ''), w = me.projects.map(p => d.tw('bold', p.name, 13.5) + 37), gap = (692 - w.reduce((a, b) => a + b)) / 5, x = [];
@@ -208,7 +209,7 @@ export function heroKnob(data, me, theme, phone) {
 export function heroKey(data, me, theme, phone, i) {
   const S = phone ? H2 : H1, L = heroLayout(data, me, phone), p = data.projects[i], y0 = S.cut + (S.scale ?? 0) + (i >> 1) * S.row, last = i >> 1 === (me.projects.length - 1) >> 1;
   const d = unit(theme, S.w, S.h, `${p.name} on GitHub`, { view: phone ? [i % 2 * 175, y0, 175, last ? S.h - y0 : S.row] : [L.cuts[i + 1], S.cut, L.cuts[i + 2] - L.cuts[i + 1], S.h - S.cut], rx: phone ? 16 : 20 });
-  return d.add(heroJoints(d, L, S, phone), phone ? key(d, i % 2 ? 179 : 17, y0 + 4, 154, S.keyH, 'repo', p.name, 15) : key(d, r(L.x[i]), S.keyY, r(L.w[i]), S.keyH, 'repo', p.name, 13.5));
+  return d.add(heroJoints(d, L, S, phone), phone ? key(d, i % 2 ? 179 : 17, y0 + 4, 154, S.keyH, 'repo', p.name, 15) : key(d, r(L.x[i]), S.keyY, r(L.w[i]), S.keyH, 'repo', p.name, 13.5, { pad: 16 }));
 }
 
 // ---------- projects ----------
@@ -231,9 +232,9 @@ function clip(d, x, y, k) {
 }
 // Preen's "Clean" page: the biggest items it found, bars to scale
 function scan(d, ex, x, y, w, size, pitch) {
-  const { c } = d, max = Math.max(...ex.rows.map(q => q[1])), bx = x + size * 7.4, bw = w - size * 12.4; let s = d.t('bold', `${ex.total} can be cleaned`, x, y + size, size + 4, { fill: c.amber }) + d.t('text', 'example scan', x + w, y + size, size, { fill: c.dim, anchor: 'end' });
+  const { c } = d, max = Math.max(...ex.rows.map(q => q[1])), bx = x + size * 7.4, bw = w - size * 12.4; let s = d.t('bold', `${ex.total} can be cleaned`, x, y + size, w > 400 ? size + 4 : size + 2, { fill: c.amber }) + d.t('text', `example scan, top ${ex.rows.length}`, x + w, y + size, size, { fill: c.dim, anchor: 'end' });
   d.def(`<pattern id="seg" width="7" height="12" patternUnits="userSpaceOnUse" patternTransform="translate(${r(bx)} 0)"><path d="M0 0h5.4v12H0z" fill="${c.ghost}"/></pattern><pattern id="on" width="7" height="12" patternUnits="userSpaceOnUse" patternTransform="translate(${r(bx)} 0)"><path d="M0 0h5.4v12H0z" fill="${c.vfd}"/></pattern>`);
-  ex.rows.forEach(([name, n, label], i) => { const Y = y + size + pitch * (i + 1) + 4, cells = Math.max(1, Math.round(bw / 7 * n / max)); s += d.t('text', name, x, Y, size, { fill: c.dim }) + rect(bx, Y - size * .72, Math.floor(bw / 7) * 7, size * .72, 'url(#seg)') + rect(bx, Y - size * .72, cells * 7, size * .72, 'url(#on)') + d.t('bold', label, x + w, Y, size, { fill: c.vfd, anchor: 'end' }); });
+  ex.rows.forEach(([name, n, label], i) => { const Y = y + size + pitch * (i + 1) + 4, all = Math.floor(bw / 7), cells = Math.max(1, Math.round(all * n / max)); s += d.t('text', name, x, Y, size, { fill: c.dim }) + rect(bx, Y - size * .72, all * 7 - 1.6, size * .72, 'url(#seg)') + rect(bx, Y - size * .72, cells * 7 - 1.6, size * .72, 'url(#on)') + d.t('bold', label, x + w, Y, size, { fill: c.vfd, anchor: 'end' }); });
   // the scan light walks down the list a row at a time, then waits
   const top = y + size + pitch * .28, rows = ex.rows.length; d.css = '.scan{opacity:0}'; d.motion = `.scan{animation:scan 12s step-end infinite}@keyframes scan{0%{opacity:0}${ex.rows.map((_, i) => `${15 + i * 8}%{opacity:.16;transform:translateY(${r(pitch * i)}px)}`).join('')}${15 + rows * 8}%{opacity:0}}`;
   return s + `<g class="scan">${rect(x - 8, top + 4, w + 16, pitch, c.vfd, 4)}</g>`;
@@ -257,7 +258,7 @@ export function featured(data, me, theme, phone, i) {
 export function small(data, me, theme, phone, i) {
   const p = data.projects[i], W = phone ? 350 : 415, H = 184, odd = i % 2, x = phone || !odd ? 0 : 7, w = phone ? 350 : 408, e = x + w;
   const d = unit(theme, W, H, `${p.name}, ${p.full} on GitHub`, { box: [x, 0, w, H - 14] }), { c } = d, z = phone ? 16.5 : 16;
-  d.add(d.icon('repo', x + 18, 17, 17, c.silk), d.t('bold', p.full, x + 41, 31, z, { fill: c.silk, max: w - 90 }), d.icon('out', e - 34, 18, 15, c.silk2));
+  d.add(d.icon('repo', x + 18, 17, 17, c.silk), d.t('bold', p.full, x + 41, 31, z, { fill: c.silk, max: w - 110 }), d.icon('github', e - 58, 17, 17, c.silk), d.icon('out', e - 33, 18, 15, c.silk2));
   const size = phone ? 17 : 16.5, lines = Math.min(2, d.wrap('bold', p.text, size, w - 58).length);
   display(d, x + 12, 44, w - 24, 86, d.p('bold', p.text, x + 28, 93 - (lines - 1) * 11.5, size, w - 58, 23, { fill: c.dim, most: 2 }), 6);
   return d.add(stats(d, facts(p, false), x + 18, H - 29, 15, w - 36, c.silk));
@@ -297,7 +298,7 @@ export function mergedPlate(data, me, theme, phone, i) {
   d.motion = `.sig{animation:sig 9s step-end ${r(-2 - i * 2.6)}s infinite}@keyframes sig{${[1, .8, .6, .45, .3, .45, .6, .8, 1].map((o, j) => `${j * 4}%{opacity:${o}}`).join('')}}`;
   d.add(circ(x + 69, y + 18, 5.5, '#14171a'), circ(x + 69, y + 18, 3.6, '#5a1a08'), `<g class="sig">${circ(x + 69, y + 18, 3.6, '#ff8a3c')}${circ(x + 68, y + 17, 1.2, '#fff')}</g>`);
   d.add(d.t('bold', p.repo, X, y + 40, 25, { fill: ink, max: mw - nw - 42, low: 18 }), d.icon('out', x + w - 38, y + 24, 15, ink), d.t('bold', num, x + w - 45, y + 38, 19, { fill: '#9c1f0c', anchor: 'end' }), d.p('text', p.title, X, y + 66, 17, mw, 22, { fill: ink, most: phone ? 3 : 2 }), line(`M${X} ${y + h - 42}h${mw}`, ink, 1, .35),
-    d.t('text', d.tw('text', `Merged ${day(p.date)}`, 15.5) + sw + 12 > mw ? day(p.date) : `Merged ${day(p.date)}`, X, y + h - 19, 15.5, { fill: ink }), d.icon('star', x + w - 22 - sw, y + h - 32, 15, ink), d.t('bold', fmt(p.stars), x + w - 22, y + h - 19, 15.5, { fill: ink, anchor: 'end' }));
+    d.t('text', phone || d.tw('text', `Merged ${day(p.date)}`, 15.5) + sw + 16 > mw ? day(p.date) : `Merged ${day(p.date)}`, X, y + h - 19, 15.5, { fill: ink }), d.icon('star', x + w - 22 - sw, y + h - 32, 15, ink), d.t('bold', fmt(p.stars), x + w - 22, y + h - 19, 15.5, { fill: ink, anchor: 'end' }));
   return d;
 }
 
@@ -310,12 +311,12 @@ export function patreon(data, me, theme, phone) {
 export function activity(data, me, theme, phone) {
   const W = phone ? 350 : 830, H = phone ? 520 : 276, d = unit(theme, W, H, 'Activity on GitHub'), { c } = d, pct = v => v < .01 ? '<1%' : `${Math.round(v * 100)}%`;
   d.add(d.t('wide', 'Activity', phone ? 20 : 30, 34.5, 15, { fill: c.silk }));
-  const block = (x, y, n, l1, l2, h) => { const q = digits(n, h, c.vfd, c.ghost); return q.at(x, y) + d.t('bold', l1, x, y + h + 25, 16, { fill: c.dim }) + d.t('text', l2, x, y + h + 46, 15, { fill: c.dim }); };
+  const block = (x, y, n, l1, l2, h) => d.t('bold', n, x, y + h, h * 1.3, { fill: c.vfd }) + d.t('bold', l1, x, y + h + 25, 16, { fill: c.dim }) + d.t('text', l2, x, y + h + 46, 15, { fill: c.dim });
   const nums = [[fmt(data.total), 'contributions', 'in the last year'], [fmt(data.best.n), 'in the best week', `from ${day(data.best.start)}`], [fmt(data.streak), data.streak === 1 ? 'day in a row' : 'days in a row', 'current streak']];
-  const langs = (x, y, w, lh) => data.languages.map((l, i) => { const Y = y + i * lh, bx = x + 92, bw = w - 142; return d.t('text', l.name, x, Y, 15, { fill: c.dim, max: 86 }) + rect(bx, Y - 10, bw, 9, c.ghost, 2) + rect(bx, Y - 10, Math.max(4, bw * l.share / data.languages[0].share), 9, c.vfd, 2) + d.t('bold', pct(l.share), x + w, Y, 15, { fill: c.vfd, anchor: 'end' }); }).join('');
+  const langs = (x, y, w, lh) => data.languages.map((l, i) => { const Y = y + i * lh, bx = x + 92, bw = w - 142; return d.t('text', l.name, x, Y, 15, { fill: c.dim, max: 86 }) + rect(bx, Y - 10, bw, 9, c.ghost, 2) + rect(bx, Y - 10, Math.max(3, bw * l.share), 9, c.vfd, 2) + d.t('bold', pct(l.share), x + w, Y, 15, { fill: c.vfd, anchor: 'end' }); }).join('');
   const latest = (x, y, max) => d.t('bold', 'Latest public work', x, y, 15, { fill: c.dim }) + d.icon('repo', x, y + 11, 17, c.amber) + d.t('bold', data.latest.name, x + 24, y + 25, 18, { fill: c.amber, max });
-  if (!phone) display(d, 12, 48, 806, 214, nums.map((n, i) => block(40 + [0, 164, 306][i], 76, ...n, 38)).join('') + line('M40 190H472', c.dim, 1, .25) + latest(40, 214, 300) + d.t('text', day(data.latest.date), 472, 239, 15, { fill: c.dim, anchor: 'end' }) + line('M496 74V238', c.dim, 1, .25) + langs(520, 95, 272, 26.5));
-  else display(d, 12, 48, 326, 458, block(30, 74, ...nums[0], 38) + block(30, 178, ...nums[1], 26) + block(190, 178, ...nums[2], 26) + line('M30 268H320', c.dim, 1, .25) + langs(30, 294, 290, 24) + line('M30 434H320', c.dim, 1, .25) + latest(30, 456, 160) + d.t('text', day(data.latest.date), 320, 481, 15, { fill: c.dim, anchor: 'end' }), 7);
+  if (!phone) display(d, 12, 48, 806, 214, nums.map((n, i) => block(40 + [0, 164, 306][i], 80, ...n, 32)).join('') + line('M40 190H472', c.dim, 1, .25) + latest(40, 214, 300) + d.t('text', day(data.latest.date), 472, 239, 15, { fill: c.dim, anchor: 'end' }) + line('M496 74V238', c.dim, 1, .25) + langs(520, 95, 272, 26.5));
+  else display(d, 12, 48, 326, 458, block(30, 74, ...nums[0], 30) + block(30, 172, ...nums[1], 26) + block(190, 172, ...nums[2], 26) + line('M30 268H320', c.dim, 1, .25) + langs(30, 294, 290, 24) + line('M30 434H320', c.dim, 1, .25) + latest(30, 456, 160) + d.t('text', day(data.latest.date), 320, 481, 15, { fill: c.dim, anchor: 'end' }), 7);
   return d;
 }
 export function stack(data, me, theme, phone) {
