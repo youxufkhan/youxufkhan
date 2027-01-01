@@ -26,8 +26,8 @@ class Doc {
     return [out, x];
   }
   tw(font, str, size) { return this.layout(font, str)[1] * size / 1000; }
-  t(font, str, x, y, size, { fill = '#000', anchor = 'start', max = 0 } = {}) {
-    if (max) { while (size > 13 && this.tw(font, str, size) > max) size -= .25; str = this.cut(font, str, size, max); }
+  t(font, str, x, y, size, { fill = '#000', anchor = 'start', max = 0, low = 13 } = {}) {
+    if (max) { while (size > low && this.tw(font, str, size) > max) size -= .25; str = this.cut(font, str, size, max); }
     const [glyphs, wd] = this.layout(font, str), s = size / 1000, W = wd * s, x0 = anchor === 'middle' ? x - W / 2 : anchor === 'end' ? x - W : x;
     // the tests fail on anything recorded here; the daily run still draws
     if (x0 < 0 || x0 + W > this.w || y > this.h || y - size * .7 < 0) this.bad.push(`"${str}" leaves the casing`);
@@ -150,7 +150,7 @@ function analyser(d, data, x, y, w, h, { segs, hot, size, apart }) {
   for (const g in at) { const [cls, fill] = g.split('|'); s += path(at[g], fill, cls && `class="a ${cls}"`); }
   // scale lines at round numbers
   const unit = 10 ** Math.floor(Math.log10(best.n)), step = [.2, .5, 1, 2, 5].map(v => v * unit).find(v => v >= 1 && best.n / v < 4) ?? 1;
-  for (let v = step; v <= best.n; v += step) { const Y = r(y + h - h * v / best.n); s += line(`M${x - 5} ${Y}H${x + w}`, c.dim, .8, .4, 'stroke-dasharray="1.5 4"') + d.t('text', fmt(v), x - 9, Y + 4, size, { fill: c.dim, anchor: 'end' }); }
+  for (let v = step; v <= best.n; v += step) { const Y = r(y + h - h * v / best.n); s += line(`M${x - 5} ${Y}H${x + w}`, c.dim, .8, .4, 'stroke-dasharray="1.5 4"') + d.t('text', v < 1000 ? v : `${v / 1000}k`, x - 9, Y + 4, size, { fill: c.dim, anchor: 'end' }); }
   let last = -99;
   weeks.forEach((k, i) => { const m = +k.start.slice(5, 7); if (i && m === +weeks[i - 1].start.slice(5, 7) || i - last < apart) return; const next = weeks.findIndex((q, j) => j > i && +q.start.slice(5, 7) !== m); if (!i && next < 3 || x + i * p + d.tw('text', MON[m - 1], size) > x + w + 8) return; last = i; s += d.t('text', MON[m - 1], x + i * p, y + h + size + 4, size, { fill: c.dim }); });
   return s;
@@ -172,7 +172,7 @@ export function hero(data, me, theme, phone) {
   const d = unit(theme, W, H, title, { view: [0, 0, W, S.cut], rx: phone ? 16 : 20 }), { c } = d, tag = me.headline.replace(/\.$/, ''); d.motion = analyserMotion();
   d.add(joint(d, 3, S.cut, W - 3, S.cut));
   const headline = matrixWrap(tag, 24); if (phone && headline.length > 3) d.bad.push('the headline needs more than three lines');
-  const num = digits(fmt(data.total), phone ? 38 : 54, c.vfd2, c.ghost);
+  const num = digits(fmt(data.total), phone ? 38 : data.total < 1e4 ? 54 : 46, c.vfd2, c.ghost);
   const slot = (x, y, w, h) => rect(x, y, w, h, c.lo, h / 2) + rect(x + 1, y + h - 1.5, w - 2, 1.5, c.hi, 1, 'fill-opacity=".5"');
   if (!phone) {
     d.add(d.t('wide', me.login, 30, 33, 14, { fill: c.silk }), d.t('text', me.country, 800, 33, 15, { fill: c.silk, anchor: 'end' }), slot(190, 20, 530, 13));
@@ -293,11 +293,11 @@ export function mergedPlate(data, me, theme, phone, i) {
   d.add(circ(jx, jy, 25, '#1a1c1d'), circ(jx, jy, 22, 'url(#chrome)'), circ(jx, jy, 16, '#0b0c0d'), circ(gx, gy + 1, 13, '#fff', 'fill-opacity=".5"'), circ(gx, gy, 12.5, '#1a1c1d'), circ(gx, gy, 8.5, '#000'), line(L, lo, 11, 1, round), line(L, mid, 6.5, 1, round), path(`M${gx - 12.5} ${gy}a12.5 12.5 0 0 0 25 0h-5a7.5 7.5 0 0 1-15 0z`, '#2b2e30'),
     path(`M${jx - 13} ${jy - 13}h26v34l-5 12h-16l-5-12z`, 'url(#plug)', 'stroke="#000" stroke-opacity=".45" stroke-width="1.2"'), line([0, 1, 2, 3].map(q => `M${jx - 12} ${jy - 3 + q * 6}h24`).join(''), '#000', 2, .3));
   // signal lamp: breathes slowly, each one at its own moment
-  const X = x + 84, mw = w - 106, ink = '#14171a', num = `#${p.number}`, nw = d.tw('bold', num, 19);
+  const X = x + 84, mw = w - 106, ink = '#14171a', num = `#${p.number}`, nw = d.tw('bold', num, 19), sw = d.tw('bold', fmt(p.stars), 15.5) + 21;
   d.motion = `.sig{animation:sig 9s step-end ${r(-2 - i * 2.6)}s infinite}@keyframes sig{${[1, .8, .6, .45, .3, .45, .6, .8, 1].map((o, j) => `${j * 4}%{opacity:${o}}`).join('')}}`;
   d.add(circ(x + 69, y + 18, 5.5, '#14171a'), circ(x + 69, y + 18, 3.6, '#5a1a08'), `<g class="sig">${circ(x + 69, y + 18, 3.6, '#ff8a3c')}${circ(x + 68, y + 17, 1.2, '#fff')}</g>`);
-  d.add(d.t('bold', p.repo, X, y + 40, 25, { fill: ink, max: mw - nw - 42 }), d.icon('out', x + w - 38, y + 24, 15, ink), d.t('bold', num, x + w - 45, y + 38, 19, { fill: '#9c1f0c', anchor: 'end' }), d.p('text', p.title, X, y + 66, 17, mw, 22, { fill: ink, most: phone ? 3 : 2 }), line(`M${X} ${y + h - 42}h${mw}`, ink, 1, .35),
-    d.t('text', `Merged ${day(p.date)}`, X, y + h - 19, 15.5, { fill: ink }), d.icon('star', x + w - 22 - d.tw('bold', fmt(p.stars), 15.5) - 21, y + h - 32, 15, ink), d.t('bold', fmt(p.stars), x + w - 22, y + h - 19, 15.5, { fill: ink, anchor: 'end' }));
+  d.add(d.t('bold', p.repo, X, y + 40, 25, { fill: ink, max: mw - nw - 42, low: 18 }), d.icon('out', x + w - 38, y + 24, 15, ink), d.t('bold', num, x + w - 45, y + 38, 19, { fill: '#9c1f0c', anchor: 'end' }), d.p('text', p.title, X, y + 66, 17, mw, 22, { fill: ink, most: phone ? 3 : 2 }), line(`M${X} ${y + h - 42}h${mw}`, ink, 1, .35),
+    d.t('text', d.tw('text', `Merged ${day(p.date)}`, 15.5) + sw + 12 > mw ? day(p.date) : `Merged ${day(p.date)}`, X, y + h - 19, 15.5, { fill: ink }), d.icon('star', x + w - 22 - sw, y + h - 32, 15, ink), d.t('bold', fmt(p.stars), x + w - 22, y + h - 19, 15.5, { fill: ink, anchor: 'end' }));
   return d;
 }
 
