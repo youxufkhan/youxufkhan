@@ -309,14 +309,14 @@ export function patreon(data, me, theme, phone) {
     : d.add(d.t('bold', big, 30, 46, 23, { fill: c.silk }), d.t('text', sub, 30, 71, 17, { fill: c.silk2 }), key(d, 594, 30, 206, 36, '', 'Open Patreon', 16, { end: 'out' }));
 }
 export function activity(data, me, theme, phone) {
-  const W = phone ? 350 : 830, H = phone ? 520 : 276, d = unit(theme, W, H, 'Activity on GitHub'), { c } = d, pct = v => v < .01 ? '<1%' : `${Math.round(v * 100)}%`;
+  const W = phone ? 350 : 830, H = phone ? 570 : 276, d = unit(theme, W, H, 'Activity on GitHub'), { c } = d, pct = v => v < .01 ? '<1%' : `${Math.round(v * 100)}%`;
   d.add(d.t('wide', 'Activity', phone ? 20 : 30, 34.5, 15, { fill: c.silk }));
   const block = (x, y, n, l1, l2, h) => d.t('bold', n, x, y + h, h * 1.3, { fill: c.vfd }) + d.t('bold', l1, x, y + h + 25, 16, { fill: c.dim }) + d.t('text', l2, x, y + h + 46, 15, { fill: c.dim });
   const nums = [[fmt(data.total), 'contributions', 'in the last year'], [fmt(data.best.n), 'in the best week', `from ${day(data.best.start)}`], [fmt(data.streak), data.streak === 1 ? 'day in a row' : 'days in a row', 'current streak']];
-  const langs = (x, y, w, lh) => data.languages.map((l, i) => { const Y = y + i * lh, bx = x + 92, bw = w - 142; return d.t('text', l.name, x, Y, 15, { fill: c.dim, max: 86 }) + rect(bx, Y - 10, bw, 9, c.ghost, 2) + rect(bx, Y - 10, Math.max(3, bw * l.share), 9, c.vfd, 2) + d.t('bold', pct(l.share), x + w, Y, 15, { fill: c.vfd, anchor: 'end' }); }).join('');
+  const langs = (x, y, w, lh) => d.t('bold', 'Languages in my public repos', x, y, 15, { fill: c.dim }) + d.t('text', 'active in the last 12 months', x, y + 20, 15, { fill: c.dim }) + (data.languages.length ? '' : d.t('text', 'No code in this period', x, y + 52, 15, { fill: c.vfd })) + data.languages.map((l, i) => { const Y = y + 48 + i * lh, bx = x + 92, bw = w - 142; return d.t('text', l.name, x, Y, 15, { fill: c.dim, max: 86 }) + rect(bx, Y - 10, bw, 9, c.ghost, 2) + rect(bx, Y - 10, Math.max(3, bw * l.share), 9, c.vfd, 2) + d.t('bold', pct(l.share), x + w, Y, 15, { fill: c.vfd, anchor: 'end' }); }).join('');
   const latest = (x, y, max) => d.t('bold', 'Latest public work', x, y, 15, { fill: c.dim }) + d.icon('repo', x, y + 11, 17, c.amber) + d.t('bold', data.latest.name, x + 24, y + 25, 18, { fill: c.amber, max });
-  if (!phone) display(d, 12, 48, 806, 214, nums.map((n, i) => block(40 + [0, 164, 306][i], 80, ...n, 32)).join('') + line('M40 190H472', c.dim, 1, .25) + latest(40, 214, 300) + d.t('text', day(data.latest.date), 472, 239, 15, { fill: c.dim, anchor: 'end' }) + line('M496 74V238', c.dim, 1, .25) + langs(520, 95, 272, 26.5));
-  else display(d, 12, 48, 326, 458, block(30, 74, ...nums[0], 30) + block(30, 172, ...nums[1], 26) + block(190, 172, ...nums[2], 26) + line('M30 268H320', c.dim, 1, .25) + langs(30, 294, 290, 24) + line('M30 434H320', c.dim, 1, .25) + latest(30, 456, 160) + d.t('text', day(data.latest.date), 320, 481, 15, { fill: c.dim, anchor: 'end' }), 7);
+  if (!phone) display(d, 12, 48, 806, 214, nums.map((n, i) => block(40 + [0, 164, 306][i], 80, ...n, 32)).join('') + line('M40 190H472', c.dim, 1, .25) + latest(40, 214, 300) + d.t('text', day(data.latest.date), 472, 239, 15, { fill: c.dim, anchor: 'end' }) + line('M496 74V238', c.dim, 1, .25) + langs(520, 84, 272, 21.5));
+  else display(d, 12, 48, 326, 508, block(30, 74, ...nums[0], 30) + block(30, 172, ...nums[1], 26) + block(190, 172, ...nums[2], 26) + line('M30 268H320', c.dim, 1, .25) + langs(30, 293, 290, 24) + line('M30 484H320', c.dim, 1, .25) + latest(30, 506, 160) + d.t('text', day(data.latest.date), 320, 531, 15, { fill: c.dim, anchor: 'end' }), 7);
   return d;
 }
 export function stack(data, me, theme, phone) {

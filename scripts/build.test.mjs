@@ -45,9 +45,20 @@ test('merged pull requests: public, 100+ stars, no beginner repos, best known fi
 });
 
 test('languages leave out HTML and CSS; latest work leaves out this repository', () => {
-  const d = shape(fixture());
+  const d = shape(fixture(), new Date('2027-01-01'));
   assert.deepEqual(d.languages, [{ name: 'Go', share: .75 }, { name: 'PHP', share: .25 }]);
   assert.equal(d.latest.name, ME.projects[0].repo);
+});
+
+test('languages count only repos pushed in the 12 months before the run', () => {
+  const now = new Date('2027-01-01T00:17:00Z'), langs = (name, size) => ({ edges: [{ size, node: { name } }] }), raw = fixture(), [me, a, b, c, ...rest] = raw.user.repositories.nodes;
+  for (const r of [me, ...rest]) r.languages = { edges: [] };
+  Object.assign(a, { pushedAt: '2026-12-31T10:00:00Z', languages: langs('Go', 300) }); Object.assign(b, { pushedAt: '2026-01-01T00:17:00Z', languages: langs('Kotlin', 100) }); Object.assign(c, { pushedAt: '2026-01-01T00:16:59Z', languages: langs('PHP', 9e6) });
+  assert.deepEqual(shape(raw, now).languages, [{ name: 'Go', share: .75 }, { name: 'Kotlin', share: .25 }]);
+  assert.match(readme(shape(raw, now)), /active in the last 12 months, by size: Go 75% and Kotlin 25%\./);
+  const quiet = shape(raw, new Date('2029-01-01')); assert.deepEqual(quiet.languages, []);
+  assert.match(readme(quiet), /No code in my public repos in the last 12 months\./);
+  for (const [f, d] of Object.entries(render(quiet))) { assert.deepEqual(d.bad, [], f); assert.doesNotMatch(d.out(), /NaN|undefined/, f); }
 });
 
 test('empty or odd answers are refused', async () => {
@@ -73,7 +84,7 @@ const CASES = {
   ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(k => [`${k} merged, long titles`, fixture({ prs: Array.from({ length: k }, (_, i) => pr(12345 + i, { title: LONG }, { name: 'a-very-long-repository-name-indeed', stargazerCount: 234567 })) })])),
 };
 for (const [name, raw] of Object.entries(CASES)) test(`draws: ${name}`, () => {
-  const data = shape(raw), files = render(data), page = readme(data);
+  const data = shape(raw, new Date('2027-01-01')), files = render(data), page = readme(data);
   for (const [f, d] of Object.entries(files)) {
     const svg = d.out();
     assert.deepEqual(d.bad, [], f); assert.ok(d.min >= 13, `${f} has ${d.min} text`);

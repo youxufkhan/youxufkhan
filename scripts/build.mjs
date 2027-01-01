@@ -95,7 +95,7 @@ export async function load(token, post) {
 const need = (ok, why) => { if (!ok) throw Error(`Refusing to draw: ${why}`); };
 
 // turns the raw answer into exactly what the drawing needs, or throws
-export function shape({ user, prs }) {
+export function shape({ user, prs }, now = new Date()) {
   const cal = user.contributionsCollection?.contributionCalendar;
   need(cal?.weeks?.length >= 52, 'the contribution calendar is missing or short');
   const days = cal.weeks.flatMap(w => w.contributionDays.map(d => ({ date: d.date, n: d.contributionCount })));
@@ -111,10 +111,10 @@ export function shape({ user, prs }) {
     need(r, `the project ${p.repo} was not found`);
     return { ...p, repoUrl: r.url, full: `${ME.login}/${r.name}`, stars: r.stargazerCount, forks: r.forkCount, language: r.primaryLanguage?.name ?? '', version: r.latestRelease?.tagName ?? '' };
   });
-  const size = new Map();
-  for (const r of repos) for (const e of r.languages?.edges ?? []) if (!ME.languageSkip.includes(e.node.name)) size.set(e.node.name, (size.get(e.node.name) ?? 0) + e.size);
+  // only repos pushed in the last 12 months, so old experiments do not speak for today. None is fine, the unit says so
+  const since = new Date(now), size = new Map(); since.setUTCFullYear(since.getUTCFullYear() - 1);
+  for (const r of repos) if (new Date(r.pushedAt) >= since) for (const e of r.languages?.edges ?? []) if (!ME.languageSkip.includes(e.node.name)) size.set(e.node.name, (size.get(e.node.name) ?? 0) + e.size);
   const all = sum([...size.values()]), languages = [...size].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, n]) => ({ name, share: n / all }));
-  need(languages.length, 'no languages came back');
   const merged = prs.filter(p => p?.mergedAt && !p.repository.isPrivate && p.repository.stargazerCount >= ME.prMinStars && !ME.prSkip.includes(p.repository.nameWithOwner.toLowerCase()))
     .sort((a, b) => b.repository.stargazerCount - a.repository.stargazerCount || b.mergedAt.localeCompare(a.mergedAt)).slice(0, ME.prMax)
     .map(p => ({ number: p.number, title: p.title, url: p.url, date: p.mergedAt.slice(0, 10), repo: p.repository.name, full: p.repository.nameWithOwner, stars: p.repository.stargazerCount }));
@@ -185,7 +185,7 @@ ${block(picture('patreon', 'Support my open-source work on Patreon: $3 monthly o
 
 ${ME.patreon.text}
 
-${block(picture('activity', `Activity. ${count(data.total, 'contribution')} in the last year. Best week: ${fmt(data.best.n)}, from ${day(data.best.start)}. Current streak: ${count(data.streak, 'day')}. Languages in my public repositories, by size: ${list(data.languages.map(l => `${l.name} ${l.share < .01 ? 'under 1' : Math.round(l.share * 100)}%`))}. Latest public work: ${data.latest.name}, ${day(data.latest.date)}.`, `https://github.com/${ME.login}?tab=repositories`))}
+${block(picture('activity', `Activity. ${count(data.total, 'contribution')} in the last year. Best week: ${fmt(data.best.n)}, from ${day(data.best.start)}. Current streak: ${count(data.streak, 'day')}. ${data.languages.length ? `Languages in my public repos active in the last 12 months, by size: ${list(data.languages.map(l => `${l.name} ${l.share < .01 ? 'under 1' : Math.round(l.share * 100)}%`))}` : 'No code in my public repos in the last 12 months'}. Latest public work: ${data.latest.name}, ${day(data.latest.date)}.`, `https://github.com/${ME.login}?tab=repositories`))}
 
 ${block(picture('stack', `Tech stack. ${ME.stack.map(([k, v]) => `${k}: ${list(v)}.`).join(' ')}`))}
 
