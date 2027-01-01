@@ -11,10 +11,10 @@ export const ME = {
   headline: 'I make open-source tools for Linux, old car stereos and AI coding.',
   country: 'Pakistan',
   years: 9,
-  // the first two get the large unit
+  // the first two get the large unit, with a key to their own site
   projects: [
-    { repo: 'carozerra', name: 'Carozerra', url: 'https://carozerra.yousufkhan.uk/', urlText: 'Open Carozerra in your browser', text: 'Brings old Pioneer car-stereo animations back to life, in your browser or on a Linux desktop.' },
-    { repo: 'preen', name: 'Preen', url: 'https://preen.yousufkhan.uk/', urlText: 'Read the Preen guide', text: 'Cleans Linux and uninstalls apps with their leftovers. Shows everything before it removes anything.' },
+    { repo: 'carozerra', name: 'Carozerra', site: 'https://carozerra.yousufkhan.uk/', siteText: 'Open in your browser', siteIcon: 'browser', siteAlt: 'Open Carozerra in your browser', text: 'Brings old Pioneer car-stereo animations back to life, in your browser or on a Linux desktop.' },
+    { repo: 'preen', name: 'Preen', site: 'https://preen.yousufkhan.uk/', siteText: 'Read the guide', siteIcon: 'book', siteAlt: 'Read the Preen guide', text: 'Cleans Linux and uninstalls apps with their leftovers. Shows everything before it removes anything.' },
     { repo: 'tokenplan', name: 'TokenPlan', text: 'Compares the prices of AI coding plans and APIs in four currencies.' },
     { repo: 'awesome-ai-coding', name: 'awesome-ai-coding', text: 'A curated list of AI coding tools, plugins and skills.' },
     { repo: 'always-pnpm', name: 'always-pnpm', text: 'Stops AI coding agents running npm in your pnpm repo.' },
@@ -30,20 +30,19 @@ export const ME = {
   ],
   patreon: {
     url: 'https://www.patreon.com/c/youxufkhan',
-    text: `I build open-source tools and share what I learn along the way. If any of my projects or guides have saved you time, consider supporting me on [Patreon](https://www.patreon.com/c/youxufkhan). It helps me spend more time writing code, maintaining projects, and putting out tutorials instead of chasing freelance hours.
-
-- **\\$3/month:** Ongoing supporter. Helps fund development time.
-- **\\$5 one-time:** Buy me a coffee. No commitment.
-
-Every bit counts. Thanks for being here.`,
+    title: 'Support my open-source work',
+    text: 'I build open-source tools and share what I learn along the way. If any of my projects or guides have saved you time, consider supporting me on Patreon. It helps me spend more time writing code, maintaining projects, and putting out tutorials instead of chasing freelance hours.',
+    // icon, price, what it is
+    options: [['heart', '$3/month', 'Ongoing supporter. Helps fund development time.'], ['cup', '$5 one-time', 'Buy me a coffee. No commitment.']],
+    thanks: 'Every bit counts. Thanks for being here.',
   },
   socials: [
-    ['Website', 'https://yousufkhan.uk'],
-    ['Gmail', 'mailto:m.youxuf@gmail.com'],
-    ['LinkedIn', 'https://www.linkedin.com/in/yousufiqbalkhan/'],
-    ['GitHub', 'https://www.github.com/youxufkhan'],
-    ['Stack Overflow', 'https://www.stackoverflow.com/users/9066939/yousuf-khan'],
-    ['Patreon', 'https://www.patreon.com/c/youxufkhan'],
+    ['Website', 'https://yousufkhan.uk', 'globe'],
+    ['Gmail', 'mailto:m.youxuf@gmail.com', 'gmail'],
+    ['LinkedIn', 'https://www.linkedin.com/in/yousufiqbalkhan/', 'linkedin'],
+    ['GitHub', 'https://www.github.com/youxufkhan', 'mark-github'],
+    ['Stack Overflow', 'https://www.stackoverflow.com/users/9066939/yousuf-khan', 'stack-overflow'],
+    ['Patreon', 'https://www.patreon.com/c/youxufkhan', 'patreon'],
   ],
   // merged pull requests: repos with at least this many stars, never these
   prMinStars: 100,
@@ -139,6 +138,7 @@ export function pieces(data) {
   const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   each(ME.projects, i => `key-${ME.projects[i].repo}`, draw.heroKey);
   each(ME.projects, i => `project-${ME.projects[i].repo}`, (...a) => (a[4] < 2 ? draw.featured : draw.small)(...a));
+  each(ME.projects.slice(0, 2), i => `repo-${ME.projects[i].repo}`, draw.featuredRepo); each(ME.projects.slice(0, 2), i => `site-${ME.projects[i].repo}`, draw.featuredSite);
   all['merged-top'] = draw.mergedTop; each(data.merged, i => `merged-${i + 1}`, draw.mergedPlate); all['merged-end'] = draw.mergedEnd;
   Object.assign(all, { patreon: draw.patreon, activity: draw.activity, stack: draw.stack });
   each(ME.socials, i => `social-${slug(ME.socials[i][0])}`, draw.social);
@@ -163,7 +163,9 @@ const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and 
 export function readme(data) {
   const { fmt, count, day } = draw, desk = draw.heroLayout(data, ME, false), tel = draw.heroLayout(data, ME, true), slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const facts = p => [p.language, count(p.stars, 'star'), count(p.forks, 'fork'), p.version && `version ${p.version.replace(/^v(?=\d)/, '')}`].filter(Boolean).join(', ');
-  const project = (p, i) => picture(`project-${p.repo}`, `${i < 2 ? 'Featured project: ' : ''}${p.name}. ${p.text} ${facts(p)}. View ${p.full} on GitHub.`, p.repoUrl, i < 2 ? 100 : 50);
+  const view = p => `${facts(p)}. View ${p.full} on GitHub.`, small = p => picture(`project-${p.repo}`, `${p.name}. ${p.text} ${view(p)}`, p.repoUrl, 50);
+  const featured = p => [picture(`project-${p.repo}`, `Featured project: ${p.name}. ${p.text}`, p.repoUrl), picture(`repo-${p.repo}`, view(p), p.repoUrl, draw.featuredWide.repo), picture(`site-${p.repo}`, p.siteAlt, p.site, draw.featuredWide.site)];
+  const { title, text, options, thanks } = ME.patreon, cuts = draw.socialCuts(ME, false);
   // pictures that touch have nothing between them, not even a line break
   const block = (...a) => `<p>${a.join('')}</p>`;
   return `<!-- Written by scripts/build.mjs every day. Edit the fixed text at the top of that file, not here. -->
@@ -173,23 +175,21 @@ ${block(
     picture('hero-years', `${ME.years}+ years of experience`, '', desk.knob, tel.knob),
     ...data.projects.map((p, i) => picture(`key-${p.repo}`, `${p.name} on GitHub`, p.repoUrl, desk.keys[i], tel.keys[i])))}
 
-${data.projects.slice(0, 2).map((p, i) => `${block(project(p, i))}\n\n[${p.urlText}](${p.url})`).join('\n\n')}
+${data.projects.slice(0, 2).map(p => block(...featured(p))).join('\n\n')}
 
-${block(...data.projects.slice(2).map((p, i) => project(p, i + 2)))}
+${block(...data.projects.slice(2).map(small))}
 
 ${block(picture('merged-top', 'Merged into other projects'),
     ...data.merged.map((p, i) => picture(`merged-${i + 1}`, `${p.full} #${p.number}: ${p.title}. Merged ${day(p.date)}. The project has ${count(p.stars, 'star')}.`, p.url, draw.mergedWide(data, false, i) ? 100 : 50)),
     picture('merged-end', ''))}
 
-${block(picture('patreon', 'Support my open-source work on Patreon: $3 monthly or $5 one-time', ME.patreon.url))}
-
-${ME.patreon.text}
+${block(picture('patreon', `${title}. ${text} ${options.map(([, price, what]) => `${price}: ${what}`).join(' ')} ${thanks} Open Patreon.`, ME.patreon.url))}
 
 ${block(picture('activity', `Activity. ${count(data.total, 'contribution')} in the last year. Best week: ${fmt(data.best.n)}, from ${day(data.best.start)}. Current streak: ${count(data.streak, 'day')}. ${data.languages.length ? `Languages in my public repos active in the last 12 months, by size: ${list(data.languages.map(l => `${l.name} ${l.share < .01 ? 'under 1' : Math.round(l.share * 100)}%`))}` : 'No code in my public repos in the last 12 months'}. Latest public work: ${data.latest.name}, ${day(data.latest.date)}.`, `https://github.com/${ME.login}?tab=repositories`))}
 
 ${block(picture('stack', `Tech stack. ${ME.stack.map(([k, v]) => `${k}: ${list(v)}.`).join(' ')}`))}
 
-${block(...ME.socials.map(([name, url]) => picture(`social-${slug(name)}`, name, url, 100 / ME.socials.length, 50)))}
+${block(...ME.socials.map(([name, url], i) => picture(`social-${slug(name)}`, name, url, (cuts[i + 1] - cuts[i]) / 8.3, 50)))}
 
 ${ME.country}, ${ME.years}+ years, open to work.
 

@@ -75,6 +75,22 @@ test('empty or odd answers are refused', async () => {
   await assert.rejects(load('x', answer(fixture(), { errors: [{ message: 'rate limited' }] })), /rate limited/);
 });
 
+test('every link is a picture with its own name; the two site keys and the Patreon words are there', () => {
+  const data = shape(fixture()), page = readme(data), links = [...page.matchAll(/<a href="([^"]+)">(.*?)<\/a>/g)].map(([, url, inner]) => [url, inner.match(/alt="([^"]*)"/)?.[1], inner]), named = Object.fromEntries(links.map(([u, alt]) => [u, alt]));
+  assert.doesNotMatch(page, /\]\(|(^|\s)https?:\/\//m, 'a plain text link is on the page');
+  for (const [url, alt, inner] of links) { assert.ok(alt, `${url} has no name`); assert.match(inner, /^<(picture|img)\b[^]*>$/, `${url} is not a picture`); }
+  for (const p of ME.projects.slice(0, 2)) {
+    assert.equal(links.filter(l => l[0] === p.site).length, 1); assert.equal(named[p.site], p.siteAlt); assert.ok(page.includes(`assets/site-${p.repo}-phone-dark.svg`));
+    assert.equal(links.filter(l => l[0] === `https://github.com/youxufkhan/${p.repo}`).length, 3, 'top key, display, bottom row');
+  }
+  assert.deepEqual([ME.projects[0].site, ME.projects[1].site], ['https://carozerra.yousufkhan.uk/', 'https://preen.yousufkhan.uk/']);
+  const words = links.find(l => l[2].includes('assets/patreon-'))[1];
+  for (const s of [ME.patreon.title, ME.patreon.text, '$3/month: Ongoing supporter. Helps fund development time.', '$5 one-time: Buy me a coffee. No commitment.', ME.patreon.thanks]) { assert.ok(words.includes(s), s); assert.equal(page.split(s).length, 2, `"${s}" is on the page twice`); }
+  // every social key has its icon, and all names are the same size
+  const icons = { ...JSON.parse(readFileSync(new URL('data/brands.json', import.meta.url))), globe: { d: JSON.parse(readFileSync(new URL('data/octicons.json', import.meta.url))).globe } }, files = render(data);
+  for (const [name, , icon] of ME.socials) for (const size of ['desktop', 'phone']) for (const theme of ['dark', 'light']) { const d = files[`social-${name.toLowerCase().replace(' ', '-')}-${size}-${theme}.svg`]; assert.ok(d.out().includes(icons[icon].d), name); assert.equal(d.min, 16, name); }
+});
+
 const LONG = 'Resolve <relative> "paths" & `configs` in Husky hooks, workspaces and monorepos from the repository root instead of the current directory 🚀';
 const CASES = {
   'nothing this week': fixture({ n: i => i < 7 ? 0 : 4 }),

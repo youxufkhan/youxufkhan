@@ -1,8 +1,8 @@
 // Draws the head-unit pieces as SVG. Lettering is outlines, so nothing needs a font. One light source everywhere: above, slightly left.
-// Lettering data: Michroma ("wide") and Saira Semi Condensed ("text", "bold"). Icons: Octicons. Notices are in scripts/licenses.
+// Lettering data: Michroma ("wide") and Saira Semi Condensed ("text", "bold"). Icons: Octicons, one cup from Bootstrap Icons, brand marks from Simple Icons. Notices are in scripts/licenses.
 import { readFileSync } from 'node:fs';
 const read = f => JSON.parse(readFileSync(new URL(`data/${f}.json`, import.meta.url)));
-const FONT = read('glyphs'), CLIP = read('carozerra-clip'), ICON = read('octicons');
+const FONT = read('glyphs'), CLIP = read('carozerra-clip'), ICON = { ...read('octicons'), ...read('bootstrap-icons'), ...read('brands') };
 
 export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 export const fmt = n => n.toLocaleString('en-US');
@@ -51,9 +51,10 @@ class Doc {
     this.lastY = y + (L.length - 1) * lh;
     return L.map((l, i) => this.t(font, this.cut(font, l, size, max), x, y + i * lh, size, o)).join('');
   }
-  icon(name, x, y, size, fill) { return `<path d="${ICON[name]}" fill="${fill}" transform="translate(${r(x)} ${r(y)}) scale(${r(size / 16)})"/>`; }
+  // brand marks carry their own box, and `k` so that they all look the same size
+  icon(name, x, y, size, fill) { const i = ICON[name], { d, box, k } = i.d ? i : { d: i, box: 16, k: 1 }, o = size * (1 - k) / 2; return `<path d="${d}" fill="${fill}" transform="translate(${r(x + o)} ${r(y + o)}) scale(${+(size * k / box).toFixed(4)})"/>`; }
   out() {
-    const [x, y, w, h] = this.view;
+    const [x, y, w, h] = this.view.map(r);
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none" role="img"><title>${esc(this.title)}</title><style>${this.css}${this.motion && `@media (prefers-reduced-motion:no-preference){${this.motion}}`}</style><defs>${this.defs}</defs>${this.body}</svg>\n`;
   }
 }
@@ -66,8 +67,8 @@ const line = (d, col, w = 1, o = 1, a = '') => path(d, 'none', `stroke="${col}" 
 
 // ---------- hardware ----------
 const TH = {
-  dark: { trim: [[0, '#6b7076'], [.06, '#34383d'], [.5, '#1b1e21'], [1, '#08090a']], body: [[0, '#3b3f44'], [.05, '#2a2d31'], [.6, '#1c1f22'], [1, '#131517']], hi: '#aab1b8', lo: '#000', gloss: [[0, '#15181a'], [.5, '#090b0c'], [1, '#050606']], glass: [[0, '#020606'], [1, '#04100e']], vfd: '#8ef7e3', vfd2: '#ff8a4a', amber: '#ffc061', ghost: '#0e2421', dim: '#93cfc4', silk: '#e8ecee', silk2: '#b3babf', key: [[0, '#6a7076'], [.12, '#474c52'], [.55, '#33373b'], [1, '#202326']], keyLo: '#0a0b0c', led: '#ffb347', metal: [.22, .74], grain: '#fff', grainO: .03, clip: ['#020a09', '#0c3b36', '#23796e', '#a9fff0'] },
-  light: { trim: [[0, '#ffffff'], [.06, '#b9bdc0'], [.5, '#8f9498'], [1, '#54595d']], body: [[0, '#fdfdfc'], [.05, '#e9e9e7'], [.6, '#cfd1d2'], [1, '#aeb2b5']], hi: '#ffffff', lo: '#4a4f54', gloss: [[0, '#23272b'], [.5, '#0d0f12'], [1, '#07080a']], glass: [[0, '#01050c'], [1, '#04101f']], vfd: '#8fdcff', vfd2: '#ffffff', amber: '#e9f6ff', ghost: '#0d2034', dim: '#a5d2f0', silk: '#16191c', silk2: '#3a4045', key: [[0, '#ffffff'], [.12, '#eceded'], [.55, '#d2d5d7'], [1, '#a9aeb2']], keyLo: '#585d61', led: '#0a72b8', metal: [.58, 1], grain: '#000', grainO: .04, clip: ['#020814', '#0b3760', '#2372a8', '#e9f8ff'] },
+  dark: { trim: [[0, '#6b7076'], [.06, '#34383d'], [.5, '#1b1e21'], [1, '#08090a']], body: [[0, '#3b3f44'], [.05, '#2a2d31'], [.6, '#1c1f22'], [1, '#131517']], hi: '#aab1b8', lo: '#000', gloss: [[0, '#15181a'], [.5, '#090b0c'], [1, '#050606']], glass: [[0, '#020606'], [1, '#04100e']], vfd: '#8ef7e3', vfd2: '#ff8a4a', amber: '#ffc061', ghost: '#0e2421', dim: '#93cfc4', silk: '#e8ecee', mark: '#fff', alu: [[0, '#d5dadc'], [.5, '#aeb5b9'], [1, '#8b9398']], silk2: '#b3babf', key: [[0, '#6a7076'], [.12, '#474c52'], [.55, '#33373b'], [1, '#202326']], keyLo: '#0a0b0c', led: '#ffb347', metal: [.22, .74], grain: '#fff', grainO: .03, clip: ['#020a09', '#0c3b36', '#23796e', '#a9fff0'] },
+  light: { trim: [[0, '#ffffff'], [.06, '#b9bdc0'], [.5, '#8f9498'], [1, '#54595d']], body: [[0, '#fdfdfc'], [.05, '#e9e9e7'], [.6, '#cfd1d2'], [1, '#aeb2b5']], hi: '#ffffff', lo: '#4a4f54', gloss: [[0, '#23272b'], [.5, '#0d0f12'], [1, '#07080a']], glass: [[0, '#01050c'], [1, '#04101f']], vfd: '#8fdcff', vfd2: '#ffffff', amber: '#e9f6ff', ghost: '#0d2034', dim: '#a5d2f0', silk: '#16191c', mark: '#000', alu: [[0, '#f4f6f6'], [.5, '#d3d8da'], [1, '#b0b7bb']], silk2: '#3a4045', key: [[0, '#ffffff'], [.12, '#eceded'], [.55, '#d2d5d7'], [1, '#a9aeb2']], keyLo: '#585d61', led: '#0a72b8', metal: [.58, 1], grain: '#000', grainO: .04, clip: ['#020814', '#0b3760', '#2372a8', '#e9f8ff'] },
 };
 // a canvas with the shared metal, and the casing already on it
 function unit(theme, w, h, title, { view, rx = 16, box = [0, 0, w, h] } = {}) {
@@ -85,16 +86,18 @@ function display(d, x, y, w, h, inner, m = 9) {
     rect(X, Y, W, Math.min(14, H * .12), 'url(#inshade)', 7), rect(X + 1, Y + 1, W - 2, H * .34, 'url(#sheen)', 7), rect(X + .5, Y + .5, W - 1, H - 1, 'none', 7, 'stroke="#fff" stroke-opacity=".13"'), line(`M${X + 7} ${Y + H - .3}H${X + W - 7}`, '#fff', 1, .28));
 }
 // preset key: wider at the top, sits in a dark seam; an icon and a name are printed on it
-function key(d, x, y, w, h, icon, text, size, { end, pad = 26 } = {}) {
+function key(d, x, y, w, h, icon, text, size, { end, pad = 26, ink = d.c.silk } = {}) {
   const { c } = d, k = 5, cap = (o, b) => `M${r(x - o)} ${y - o}H${r(x + w + o)}L${r(x + w - k + o)} ${y + h - 3 + b}q-.6 3-4 3H${r(x + k + 4)}q-3.4 0-4-3z`;
   const i = icon ? size + 6 : 0, e = end ? size + 5 : 0, room = w - pad - i - e; while (size > 13 && d.tw('bold', text, size) > room) size -= .25;
   if (d.tw('bold', text, size) > room) d.bad.push(`"${text}" does not fit its key`);
   const tw = Math.min(room, d.tw('bold', text, size)), x0 = x + (w - tw - i - e) / 2, cy = y + h / 2 - .5;
   return path(cap(2.5, 2.5), c.lo, 'fill-opacity=".85"') + path(cap(0, 2.6), c.keyLo) + path(cap(0, 0), 'url(#key)') + line(`M${r(x + 1)} ${y + .8}H${r(x + w - 1)}`, '#fff', 1.2, .55) + line(`M${r(x + k + 4)} ${y + h - .6}H${r(x + w - k - 4)}`, '#000', 1, .35)
-    + (icon ? d.icon(icon, x0, cy - size / 2 - .5, size + 1, c.silk) : '') + d.t('bold', text, x0 + i, cy + size * .36, size, { fill: c.silk, max: room }) + (end ? d.icon(end, x0 + i + tw + 6, cy - size / 2 + .5, size - 1, c.silk2) : '');
+    + (icon ? d.icon(icon, x0, cy - size / 2 - .5, size + 1, ink) : '') + d.t('bold', text, x0 + i, cy + size * .36, size, { fill: c.silk, max: room }) + (end ? d.icon(end, x0 + i + tw + 6, cy - size / 2 + .5, size - 1, c.silk2) : '');
 }
 // a join between two metal parts. Images that sit side by side are cut exactly here, so a hairline between them looks like the join
 const joint = (d, x1, y1, x2, y2) => { const v = x1 === x2; return rect(x1 - (v ? 1.3 : 0), y1 - (v ? 0 : 1.3), v ? 1.3 : x2 - x1, v ? y2 - y1 : 1.3, d.c.lo, 0, 'fill-opacity=".7"') + rect(x1, y1, v ? 1.1 : x2 - x1, v ? y2 - y1 : 1.1, d.c.hi, 0, 'fill-opacity=".45"'); };
+// GitHub shows the page 846 px wide on a desktop; a cut on an even pixel there stays sharp at 100, 150 and 200% scaling
+const sharp = x => r(Math.round(x * 423 / 830) * 830 / 423);
 const lamp = (d, x, y, col = d.c.led, R = 4.5) => circ(x, y, R + 2, '#000', 'fill-opacity=".55"') + circ(x, y, R, col) + circ(x - R * .3, y - R * .35, R * .35, '#fff', 'fill-opacity=".8"');
 const screw = (x, y, R, a) => circ(x, y + 1, R + 1, '#000', 'fill-opacity=".5"') + circ(x, y, R, '#8a9096') + circ(x + R * .12, y + R * .15, R * .86, '#2a2d30') + `<path d="M${r(-R * .6)} 0H${r(R * .6)}M0 ${r(-R * .6)}V${r(R * .6)}" stroke="#8a9096" stroke-width="${r(R * .26)}" transform="translate(${x} ${y}) rotate(${a})"/>`;
 function knob(d, x, y, R, deg) {
@@ -103,6 +106,8 @@ function knob(d, x, y, R, deg) {
   d.lin('rim', [[0, '#fff', .9], [.5, '#888', .4], [1, '#000', .9]]); d.rad('drop', [[.6, '#000', .6], [1, '#000', 0]]);
   return `<g transform="translate(${x} ${y})">${circ(0, R * .2, R * 1.42, 'url(#drop)')}${circ(0, 0, R + 8, '#050606')}${circ(0, 0, R + 1.5, 'url(#rim)')}${w}${circ(0, 0, R * .8, 'none', 'stroke="#000" stroke-opacity=".3"')}${circ(0, .8, R * .8, 'none', 'stroke="#fff" stroke-opacity=".25" stroke-width=".8"')}<rect x="-1.8" y="${r(3 - R)}" width="3.6" height="${r(R * .36)}" rx="1.8" fill="${c.led}" transform="rotate(${deg})"/></g>`;
 }
+// bright metal plate, screwed on at the corners
+const plate = (d, x, y, w, h) => { d.lin('alu', d.c.alu); return rect(x, y + 3, w, h, '#000', 7, 'fill-opacity=".6"') + rect(x, y, w, h, 'url(#alu)', 6) + rect(x + .7, y + .7, w - 1.4, h - 1.4, 'none', 5.5, 'stroke="#fff" stroke-opacity=".7"') + [[10, 10], [w - 10, 10], [10, h - 10], [w - 10, h - 10]].map(([a, b], j) => screw(x + a, y + b, 3.6, 20 + j * 35)).join(''); };
 // 5x7 dot matrix, one hex byte per column
 const DOTS = Object.fromEntries(Object.entries({ ' ': '0000000000', ',': '0050300000', '-': '0808080808', '.': '0060600000', 0: '3E5149453E', 1: '00427F4000', 2: '4261514946', 3: '2141454B31', 4: '1814127F10', 5: '2745454539', 6: '3C4A494930', 7: '0171090503', 8: '3649494936', 9: '064949291E', A: '7E1111117E', B: '7F49494936', C: '3E41414122', D: '7F4141221C', E: '7F49494941', F: '7F09090901', G: '3E4149497A', H: '7F0808087F', I: '00417F4100', J: '2040413F01', K: '7F08142241', L: '7F40404040', M: '7F020C027F', N: '7F0408107F', O: '3E4141413E', P: '7F09090906', Q: '3E4151215E', R: '7F09192946', S: '4649494931', T: '01017F0101', U: '3F4040403F', V: '1F2040201F', W: '3F4038403F', X: '6314081463', Y: '0708700807', Z: '6151494543' }).map(([k, v]) => [k, v.match(/../g).map(h => parseInt(h, 16))]));
 // the unlit grid covers `cells` columns; each line is [text, colour, first row]
@@ -165,7 +170,7 @@ export function heroLayout(data, me, phone) {
   if (phone) return { display: 100, knob: 100, keys: me.projects.map(() => 50) };
   const d = new Doc(830, 482, ''), w = me.projects.map(p => d.tw('bold', p.name, 13.5) + 37), gap = (692 - w.reduce((a, b) => a + b)) / 5, x = [];
   w.reduce((at, k, i) => (x[i] = at, at + k + gap), 118);
-  const cuts = [0, 111, ...x.slice(1).map(v => Math.round(v - gap / 2)), 830];
+  const cuts = [0, sharp(111), ...x.slice(1).map(v => sharp(v - gap / 2)), 830];
   return { x, w, cuts, display: 100, knob: cuts[1] / 8.3, keys: w.map((_, i) => (cuts[i + 2] - cuts[i + 1]) / 8.3) };
 }
 export function hero(data, me, theme, phone) {
@@ -216,6 +221,7 @@ export function heroKey(data, me, theme, phone, i) {
 // icon and text pairs on one line, shrunk together until they fit
 function stats(d, items, x, y, size, max, ink) {
   const gap = 20, ic = s => s + 6, wide = s => items.reduce((t, [i, l]) => t + (i ? ic(s) : 0) + d.tw('bold', l, s) + gap, -gap); while (size > 13 && wide(size) > max) size -= .25;
+  if (wide(size) > max) d.bad.push(`"${items.map(q => q[1]).join(' ')}" does not fit its line`);
   return items.map(([i, l]) => { const s = (i === 'dot' ? circ(x + size / 2, y - size * .35, size * .33, d.c.led) : i ? d.icon(i, x, y - size * .85, size, ink) : '') + d.t('bold', l, x + (i ? ic(size) : 0), y, size, { fill: ink }); x += (i ? ic(size) : 0) + d.tw('bold', l, size) + gap; return s; }).join('');
 }
 const facts = (p, zeros) => [(zeros || p.stars) && ['star', count(p.stars, 'star')], (zeros || p.forks) && ['fork', count(p.forks, 'fork')], p.language && ['dot', p.language], p.version && ['', `Version ${version(p.version)}`]].filter(Boolean);
@@ -239,20 +245,35 @@ function scan(d, ex, x, y, w, size, pitch) {
   const top = y + size + pitch * .28, rows = ex.rows.length; d.css = '.scan{opacity:0}'; d.motion = `.scan{animation:scan 12s step-end infinite}@keyframes scan{0%{opacity:0}${ex.rows.map((_, i) => `${15 + i * 8}%{opacity:.16;transform:translateY(${r(pitch * i)}px)}`).join('')}${15 + rows * 8}%{opacity:0}}`;
   return s + `<g class="scan">${rect(x - 8, top + 4, w + 16, pitch, c.vfd, 4)}</g>`;
 }
+// One casing in three images: the display, then the facts with the GitHub key, then the key to the project's own site.
+const FEAT = { w: 830, h: 290, cut: 230, x: sharp(586) };
+const glassH = p => p.repo === 'preen' ? 302 : 256;
+export const featuredWide = { repo: FEAT.x / 8.3, site: 100 - FEAT.x / 8.3 };
+function casing(data, theme, phone, i, part, title) {
+  const p = data.projects[i], g = glassH(p), W = phone ? 350 : 830, H = phone ? g + 274 : FEAT.h, c1 = phone ? g + 90 : FEAT.cut, c2 = g + 206, rest = phone ? [[0, c1, W, c2 - c1], [0, c2, W, H - c2]] : [[0, c1, FEAT.x, H - c1], [FEAT.x, c1, W - FEAT.x, H - c1]];
+  const d = unit(theme, W, H, title, { view: [[0, 0, W, c1], ...rest][part] });
+  return d.add(joint(d, 3, c1, W - 3, c1), phone ? joint(d, 3, c2, W - 3, c2) : joint(d, FEAT.x, c1, FEAT.x, H - 5));
+}
 export function featured(data, me, theme, phone, i) {
-  const p = data.projects[i], W = phone ? 350 : 830, preen = p.repo === 'preen', glass = preen ? 302 : 256, H = phone ? glass + 206 : 290, d = unit(theme, W, H, `Featured project: ${p.name}, ${p.full} on GitHub`), { c } = d;
+  const p = data.projects[i], preen = p.repo === 'preen', glass = glassH(p), d = casing(data, theme, phone, i, 0, `Featured project: ${p.name}, ${p.full} on GitHub`), { c } = d;
   if (!phone) {
     d.add(lamp(d, 33, 29), d.t('wide', 'Featured project', 48, 34.5, 15, { fill: c.silk }), d.icon('repo', 800 - d.tw('bold', p.full, 18) - 25, 19, 19, c.silk), d.t('bold', p.full, 800, 35, 18, { fill: c.silk, anchor: 'end' }));
     // knurled grips either side of the glass
     for (const x of [13, 795]) { const k = o => Array.from({ length: 24 }, (_, j) => `M${x} ${r(60 + o + j * 6.6)}h22`).join(''); d.add(rect(x - 2, 52, 26, 166, c.lo, 4), rect(x, 54, 22, 162, 'url(#key)', 3), line(k(0), '#000', 2.4, .55), line(k(2), '#fff', 1, .28)); }
     const x = 534; display(d, 46, 48, 738, 174, (preen ? scan(d, me.preenExample, 76, 68, 432, 14.5, 22) : clip(d, 72, 80, 3.46)) + matrix(d, x, 74, 4, 56, []) + glow(lit(x, 74, 4, [[p.name, 0]], c.vfd), c.vfd) + d.p('bold', p.text, x + 2, 130, 16.5, 226, 22, { fill: c.dim, most: 4 }));
-    d.add(stats(d, facts(p, true), 30, 262, 17, 540, c.silk), key(d, 594, 238, 206, 36, 'github', 'View on GitHub', 16, { end: 'out' }));
   } else {
     d.add(lamp(d, 27, 29), d.t('wide', 'Featured project', 42, 34.5, 15, { fill: c.silk }), d.icon('repo', 20, 49, 19, c.silk), d.t('bold', p.full, 45, 65, 18, { fill: c.silk, max: 285 }));
     display(d, 12, 80, 326, glass, matrix(d, 28, 99, 5.2, 56, []) + glow(lit(28, 99, 5.2, [[p.name, 0]], c.vfd), c.vfd) + (preen ? scan(d, me.preenExample, 30, 154, 290, 14.5, 20.5) : clip(d, 28, 156, 2.3)) + d.p('bold', p.text, 29, preen ? 306 : 260, 17.5, 294, 23, { fill: c.dim, most: 4 }), 7);
-    const f = facts(p, true); d.add(stats(d, f.slice(0, 2), 20, glass + 107, 16, 310, c.silk), stats(d, f.slice(2), 20, glass + 132, 16, 310, c.silk), key(d, 18, glass + 148, 314, 38, 'github', 'View on GitHub', 17, { end: 'out' }));
   }
   return d;
+}
+export function featuredRepo(data, me, theme, phone, i) {
+  const p = data.projects[i], f = facts(p, true), g = glassH(p), d = casing(data, theme, phone, i, 1, `View ${p.full} on GitHub`), [x, y, lh] = phone ? [20, g + 111, 25] : [30, 253, 23];
+  return d.add(stats(d, f.slice(0, 2), x, y, 16, 310, d.c.silk), stats(d, f.slice(2), x, y + lh, 16, 310, d.c.silk), phone ? key(d, 18, g + 152, 314, 44, 'github', 'View on GitHub', 17, { end: 'out' }) : key(d, 372, 239, 206, 36, 'github', 'View on GitHub', 16, { end: 'out' }));
+}
+export function featuredSite(data, me, theme, phone, i) {
+  const p = data.projects[i], d = casing(data, theme, phone, i, 2, p.siteAlt);
+  return d.add(phone ? key(d, 18, glassH(p) + 215, 314, 44, p.siteIcon, p.siteText, 17, { end: 'out' }) : key(d, 594, 239, 206, 36, p.siteIcon, p.siteText, 16, { end: 'out' }));
 }
 // half-width unit of the same family; the gutter between two of them is part of the image
 export function small(data, me, theme, phone, i) {
@@ -286,9 +307,9 @@ export function mergedPlate(data, me, theme, phone, i) {
   const p = data.merged[i], W = phone ? 350 : 830, wide = mergedWide(data, phone, i), y0 = BAY.top + (phone ? i : i >> 1) * bayH(phone), x0 = !phone && i % 2 ? 415 : 0;
   const d = rack(data, theme, phone, [x0, y0, wide ? W : 415, bayH(phone)], `Merged pull request ${p.full} #${p.number}: ${p.title}`);
   const mx = x0 ? 421 : 11, mw0 = phone ? 328 : wide ? 808 : 398, mh = bayH(phone) - 12, w = mw0 - 18, h = mh - 16, x = mx + 9, y = y0 + 14, jx = x + 42, jy = y + 54, [hi, mid, lo] = i % 2 ? ['#fffaf0', '#cfc7b6', '#8d8676'] : ['#ff7a60', '#d2331c', '#7c1508'];
-  d.lin('alu', theme === 'dark' ? [[0, '#d5dadc'], [.5, '#aeb5b9'], [1, '#8b9398']] : [[0, '#f4f6f6'], [.5, '#d3d8da'], [1, '#b0b7bb']]); d.lin('chrome', [[0, '#fff'], [.35, '#c6ccd0'], [.5, '#7c8388'], [.62, '#dfe4e7'], [1, '#6d7479']]); d.lin('plug', [[0, lo], [.28, hi], [.6, mid], [1, lo]], true);
+  d.lin('chrome', [[0, '#fff'], [.35, '#c6ccd0'], [.5, '#7c8388'], [.62, '#dfe4e7'], [1, '#6d7479']]); d.lin('plug', [[0, lo], [.28, hi], [.6, mid], [1, lo]], true);
   d.add(rect(mx - 1, y0 + 5, mw0 + 2, mh + 4, d.c.hi, 9, 'fill-opacity=".4"'), rect(mx, y0 + 5, mw0, mh + 2, '#000', 9), rect(mx + 1, y0 + 6, mw0 - 2, mh, 'url(#blk)', 8), rect(mx + 1, y0 + 6, mw0 - 2, mh, 'url(#ribs)', 8));
-  d.add(rect(x, y + 3, w, h, '#000', 7, 'fill-opacity=".6"'), rect(x, y, w, h, 'url(#alu)', 6), rect(x + .7, y + .7, w - 1.4, h - 1.4, 'none', 5.5, 'stroke="#fff" stroke-opacity=".7"'), ...[[10, 10], [w - 10, 10], [10, h - 10], [w - 10, h - 10]].map(([a, b], j) => screw(x + a, y + b, 3.6, 20 + j * 35)));
+  d.add(plate(d, x, y, w, h));
   // jack, plug, and a short lead that runs into the panel through its own grommet
   const gy = y + h - 24, gx = jx - 11, L = `M${jx} ${jy + 28}C${jx} ${jy + 60} ${gx + 1} ${gy - 28} ${gx} ${gy}`, round = 'stroke-linecap="round"';
   d.add(circ(jx, jy, 25, '#1a1c1d'), circ(jx, jy, 22, 'url(#chrome)'), circ(jx, jy, 16, '#0b0c0d'), circ(gx, gy + 1, 13, '#fff', 'fill-opacity=".5"'), circ(gx, gy, 12.5, '#1a1c1d'), circ(gx, gy, 8.5, '#000'), line(L, lo, 11, 1, round), line(L, mid, 6.5, 1, round), path(`M${gx - 12.5} ${gy}a12.5 12.5 0 0 0 25 0h-5a7.5 7.5 0 0 1-15 0z`, '#2b2e30'),
@@ -304,9 +325,18 @@ export function mergedPlate(data, me, theme, phone, i) {
 
 // ---------- calmer pieces ----------
 export function patreon(data, me, theme, phone) {
-  const W = phone ? 350 : 830, H = phone ? 156 : 96, d = unit(theme, W, H, 'Support my open-source work on Patreon'), { c } = d, big = 'Support my open-source work', sub = '$3 monthly or $5 one-time';
-  return phone ? d.add(d.t('bold', big, 20, 44, 22, { fill: c.silk, max: 310 }), d.t('text', sub, 20, 74, 17, { fill: c.silk2 }), key(d, 18, 95, 314, 40, '', 'Open Patreon', 17, { end: 'out' }))
-    : d.add(d.t('bold', big, 30, 46, 23, { fill: c.silk }), d.t('text', sub, 30, 71, 17, { fill: c.silk2 }), key(d, 594, 30, 206, 36, '', 'Open Patreon', 16, { end: 'out' }));
+  const { title, text, options, thanks } = me.patreon, W = phone ? 350 : 830, x = phone ? 30 : 34, max = W - 2 * x, size = phone ? 17 : 16.5, lh = phone ? 23 : 24, top = phone ? 64 : 62;
+  const n = new Doc(W, 999, '').wrap('bold', text, size, max).length, tl = new Doc(W, 999, '').wrap('bold', thanks, size, max).length, gh = (n + tl - 1) * lh + 66, py = top + gh + 14, ph = 94, pw = phone ? 326 : 397, H = phone ? py + 2 * (ph + 10) + 64 : py + ph + 18;
+  const d = unit(theme, W, H, title), { c } = d;
+  d.add(d.icon('patreon', phone ? 17 : 28, phone ? 24 : 21, phone ? 24 : 26, c.mark), d.t('bold', title, phone ? 48 : 64, phone ? 43 : 42, 23, { fill: c.silk, max: phone ? 286 : 0 }));
+  display(d, 12, top, W - 24, gh, d.p('bold', text, x, top + 36, size, max, lh, { fill: c.dim }) + d.p('bold', thanks, x, top + 36 + n * lh + 6, size, max, lh, { fill: c.amber }), 7);
+  options.forEach(([icon, price, line], i) => {
+    const X = 12 + (phone ? 0 : i * (pw + 12)), Y = py + (phone ? i * (ph + 10) : 0), ink = '#14171a', X2 = X + 84;
+    d.add(plate(d, X, Y, pw, ph), circ(X + 49, Y + ph / 2 + 1, 24, '#fff', 'fill-opacity=".6"'), circ(X + 49, Y + ph / 2, 24, '#0b0c0d'), d.icon(icon, X + 37, Y + ph / 2 - (icon === 'heart' ? 11.5 : 13), 24, c.led), d.t('bold', price, X2, Y + 32, 23, { fill: ink }));
+    // one sentence to a line
+    line.split(/(?<=\.) /).forEach((l, j) => { if (j > 1 || d.tw('bold', l, 16) > pw - 104) d.bad.push(`"${l}" does not fit its plate`); d.add(d.t('bold', l, X2, Y + 55 + j * 21, 16, { fill: ink })); });
+  });
+  return d.add(phone ? key(d, 18, H - 60, 314, 44, 'patreon', 'Open Patreon', 17, { end: 'out', ink: c.mark }) : key(d, 606, 15, 206, 36, 'patreon', 'Open Patreon', 16, { end: 'out', ink: c.mark }));
 }
 export function activity(data, me, theme, phone) {
   const W = phone ? 350 : 830, H = phone ? 570 : 276, d = unit(theme, W, H, 'Activity on GitHub'), { c } = d, pct = v => v < .01 ? '<1%' : `${Math.round(v * 100)}%`;
@@ -332,9 +362,15 @@ export function stack(data, me, theme, phone) {
   });
   return d;
 }
+// six on one row, each key as wide as its name needs; two to a row on a phone
+export function socialCuts(me, phone) {
+  if (phone) return [0, 175, 350];
+  const d = new Doc(830, 99, ''), w = me.socials.map(([name]) => d.tw('bold', name, 16)), spare = (830 - w.reduce((a, b) => a + b)) / w.length; let at = 0;
+  return [0, ...w.map(k => sharp(at += k + spare))];
+}
 export function social(data, me, theme, phone, i) {
-  const n = me.socials.length, per = phone ? 2 : n, rows = Math.ceil(n / per), w = (phone ? 350 : 830) / per, rh = 47, top = 10, H = rows * rh + top + 13, row = Math.floor(i / per), col = i % per, y = top + row * rh;
-  const d = unit(theme, phone ? 350 : 830, H, me.socials[i][0], { view: [r(col * w), row ? y : 0, r(w), row === rows - 1 ? H - (row ? y : 0) : row ? rh : y + rh] }), pad = phone ? 16 : 20, x = col ? col * w + 5 : pad, e = col === per - 1 ? per * w - pad : (col + 1) * w - 5;
-  for (let k = 1; k < per; k++) d.add(joint(d, k * w, 7, k * w, H - 5));
-  return d.add(key(d, r(x), y + 5, r(e - x), 37, '', me.socials[i][0], 16));
+  const [name, , icon] = me.socials[i], cuts = socialCuts(me, phone), per = cuts.length - 1, W = cuts[per], rows = Math.ceil(me.socials.length / per), rh = phone ? 52 : 47, top = 10, H = rows * rh + top + 13, row = Math.floor(i / per), col = i % per, y = top + row * rh, x0 = cuts[col], x1 = cuts[col + 1];
+  const d = unit(theme, W, H, name, { view: [x0, row ? y : 0, x1 - x0, row === rows - 1 ? H - (row ? y : 0) : row ? rh : y + rh] }), pad = phone ? 16 : 20, x = col ? x0 + 5 : pad, e = col === per - 1 ? W - pad : x1 - 5;
+  for (const k of cuts.slice(1, -1)) d.add(joint(d, k, 7, k, H - 5));
+  return d.add(key(d, x, y + 5, e - x, rh - 10, icon, name, 16, { pad: 16, ink: d.c.mark }));
 }
