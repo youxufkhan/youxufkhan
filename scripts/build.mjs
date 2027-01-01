@@ -65,17 +65,22 @@ const QUERY = `query($login:String!,$prs:String!,$after:String){
   }
 }`;
 
-export async function request(token, variables, post = fetch) {
+const PAGE = 'pageInfo{hasNextPage endCursor}', FILES = `${PAGE} nodes{name downloadCount}`;
+const RELEASES = `query($login:String!,$name:String!,$after:String){repository(owner:$login,name:$name){releases(first:50,after:$after){${PAGE} nodes{id isDraft releaseAssets(first:100){${FILES}}}}}}`;
+const MORE_FILES = `query($id:ID!,$after:String){node(id:$id){...on Release{releaseAssets(first:100,after:$after){${FILES}}}}}`;
+const CHECKSUM = /(sha\d+|md5|check)[-_]?sums?(\.txt)?$|\.(sha\d+|md5|sig|minisig|asc)$/i;
+
+export async function request(token, variables, post = fetch, query = QUERY) {
   const res = await post('https://api.github.com/graphql', {
     method: 'POST',
     headers: { authorization: `bearer ${token}`, 'content-type': 'application/json', 'user-agent': 'profile-build' },
-    body: JSON.stringify({ query: QUERY, variables }),
+    body: JSON.stringify({ query, variables }),
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) throw Error(`GitHub answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const body = await res.json();
   if (body.errors?.length) throw Error(`GitHub answered with errors: ${body.errors.map(e => e.message).join('; ')}`);
-  if (!body.data?.user || !body.data.search) throw Error('GitHub answered without data');
+  if (!body.data || Object.values(body.data).some(v => !v)) throw Error('GitHub answered without data');
   return body.data;
 }
 
@@ -88,13 +93,25 @@ export async function load(token, post) {
     prs.push(...next.nodes); page = next.pageInfo;
   }
   if (prs.length < Math.min(count, 1000)) throw Error(`GitHub sent ${prs.length} of ${count} pull requests`);
-  return { user: first.user, prs };
+  const downloads = Object.fromEntries(await Promise.all(ME.projects.map(async ({ repo }) => [repo, await countDownloads(token, repo, post)])));
+  return { user: first.user, prs, downloads };
+}
+
+// all files of all published releases, betas too; checksum files are not downloads of the app
+async function countDownloads(token, name, post) {
+  const rest = async (list, next) => { const all = [...list.nodes]; while (list.pageInfo.hasNextPage) { list = await next(list.pageInfo.endCursor); all.push(...list.nodes); } return all; };
+  const page = async after => (await request(token, { login: ME.login, name, after }, post, RELEASES)).repository.releases; let sum = 0;
+  for (const r of await rest(await page(null), page)) {
+    if (r.isDraft) continue;
+    for (const f of await rest(r.releaseAssets, async after => (await request(token, { id: r.id, after }, post, MORE_FILES)).node.releaseAssets)) if (!CHECKSUM.test(f.name)) sum += f.downloadCount;
+  }
+  return sum;
 }
 
 const need = (ok, why) => { if (!ok) throw Error(`Refusing to draw: ${why}`); };
 
 // turns the raw answer into exactly what the drawing needs, or throws
-export function shape({ user, prs }, now = new Date()) {
+export function shape({ user, prs, downloads }, now = new Date()) {
   const cal = user.contributionsCollection?.contributionCalendar;
   need(cal?.weeks?.length >= 52, 'the contribution calendar is missing or short');
   const days = cal.weeks.flatMap(w => w.contributionDays.map(d => ({ date: d.date, n: d.contributionCount })));
@@ -108,7 +125,8 @@ export function shape({ user, prs }, now = new Date()) {
   const projects = ME.projects.map(p => {
     const r = repos.find(x => x.name.toLowerCase() === p.repo);
     need(r, `the project ${p.repo} was not found`);
-    return { ...p, repoUrl: r.url, full: `${ME.login}/${r.name}`, stars: r.stargazerCount, forks: r.forkCount, language: r.primaryLanguage?.name ?? '', version: r.latestRelease?.tagName ?? '' };
+    need(Number.isInteger(downloads[p.repo]), `the downloads of ${p.repo} are missing`);
+    return { ...p, downloads: downloads[p.repo], repoUrl: r.url, full: `${ME.login}/${r.name}`, stars: r.stargazerCount, forks: r.forkCount, language: r.primaryLanguage?.name ?? '', version: r.latestRelease?.tagName ?? '' };
   });
   // only repos pushed in the last 12 months, so old experiments do not speak for today. None is fine, the unit says so
   const since = new Date(now), size = new Map(); since.setUTCFullYear(since.getUTCFullYear() - 1);
@@ -162,7 +180,7 @@ function picture(name, alt, url, wide = 100, narrow = 100) {
 const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`;
 export function readme(data) {
   const { fmt, count, day } = draw, desk = draw.heroLayout(data, ME, false), tel = draw.heroLayout(data, ME, true), slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const facts = p => [p.language, count(p.stars, 'star'), count(p.forks, 'fork'), p.version && `version ${p.version.replace(/^v(?=\d)/, '')}`].filter(Boolean).join(', ');
+  const facts = p => [p.language, count(p.stars, 'star'), count(p.forks, 'fork'), p.downloads && count(p.downloads, 'download'), p.version && `version ${p.version.replace(/^v(?=\d)/, '')}`].filter(Boolean).join(', ');
   const view = p => `${facts(p)}. View ${p.full} on GitHub.`, small = p => picture(`project-${p.repo}`, `${p.name}. ${p.text} ${view(p)}`, p.repoUrl, 50);
   const featured = p => [picture(`project-${p.repo}`, `Featured project: ${p.name}. ${p.text}`, p.repoUrl), picture(`repo-${p.repo}`, view(p), p.repoUrl, draw.featuredWide.repo), picture(`site-${p.repo}`, p.siteAlt, p.site, draw.featuredWide.site)];
   const { title, text, options, thanks } = ME.patreon, cuts = draw.socialCuts(ME, false);

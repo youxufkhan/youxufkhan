@@ -6,18 +6,26 @@ import { pathToFileURL } from 'node:url';
 import { load, main, readme, render, shape, streak, ME } from './build.mjs';
 
 // a made-up account: `n(i)` is the count for day i, `weeks` columns ending on `end`
-function fixture({ weeks = 53, end = '2027-01-01', n = () => 1, prs, stars = 5 } = {}) {
+function fixture({ weeks = 53, end = '2027-01-01', n = () => 1, prs, stars = 5, downloads = 0 } = {}) {
   const last = Date.parse(end), lastWeekday = new Date(last).getUTCDay(), count = (weeks - 1) * 7 + lastWeekday + 1;
   const days = Array.from({ length: count }, (_, i) => ({ date: new Date(last - (count - 1 - i) * 864e5).toISOString().slice(0, 10), contributionCount: n(count - 1 - i) }));
   const cols = []; for (let i = 0; i < days.length; i += 7) cols.push({ firstDay: days[i].date, contributionDays: days.slice(i, i + 7) });
   const repo = (name, k) => ({ name, url: `https://github.com/youxufkhan/${name}`, pushedAt: `2026-12-${30 - k}T10:00:00Z`, stargazerCount: stars, forkCount: 2, primaryLanguage: { name: 'Go' }, latestRelease: k % 2 ? null : { tagName: 'v1.2.3' }, languages: { edges: [{ size: 900, node: { name: 'HTML' } }, { size: 300, node: { name: 'Go' } }, { size: 100, node: { name: 'PHP' } }] } });
   return {
     user: { contributionsCollection: { contributionCalendar: { totalContributions: days.reduce((t, d) => t + d.contributionCount, 0), weeks: cols } }, repositories: { nodes: [repo('youxufkhan', 0), ...ME.projects.map((p, i) => repo(p.repo, i + 1))] } },
-    prs: prs ?? [pr(1)],
+    prs: prs ?? [pr(1)], downloads: Object.fromEntries(ME.projects.map(p => [p.repo, downloads])),
   };
 }
 const pr = (number, over = {}, repo = {}) => ({ number, title: `Fix thing ${number}`, url: `https://github.com/acme/tool/pull/${number}`, mergedAt: '2026-11-30T09:00:00Z', ...over, repository: { name: 'tool', nameWithOwner: 'acme/tool', stargazerCount: 1000 - number, isPrivate: false, ...repo } });
-const answer = ({ user, prs }, over = {}) => async () => new Response(JSON.stringify({ data: { user, search: { issueCount: prs.length, pageInfo: { hasNextPage: false }, nodes: prs } }, ...over }));
+const json = body => new Response(JSON.stringify(body)), END = { hasNextPage: false, endCursor: null };
+// `releases` maps a project to its releases, each { draft, files: [[name, downloads], ...] }; pages hold `size` of them, whatever is asked for
+const answer = ({ user, prs }, over = {}, releases = {}, size = 2) => async (_, { body }) => {
+  const { query, variables: v } = JSON.parse(body), from = +(v.after ?? 0), page = all => ({ nodes: all.slice(from, from + size), pageInfo: { hasNextPage: from + size < all.length, endCursor: String(from + size) } });
+  const files = r => r.files.map(([name, downloadCount]) => ({ name, downloadCount }));
+  if (query.includes('releases(')) return json({ data: { repository: { releases: page((releases[v.name] ?? []).map((r, i) => ({ id: `${v.name}/${i}`, isDraft: !!r.draft, releaseAssets: { nodes: files(r).slice(0, size), pageInfo: { hasNextPage: r.files.length > size, endCursor: String(size) } } }))) } } });
+  if (query.includes('node(')) { const [name, i] = v.id.split('/'); return json({ data: { node: { releaseAssets: page(files(releases[name][i])) } } }); }
+  return json({ data: { user, search: { issueCount: prs.length, pageInfo: END, nodes: prs } }, ...over });
+};
 
 test('bars add up to the number on the display, with 53 or 54 columns', () => {
   for (const weeks of [53, 54]) {
@@ -91,11 +99,31 @@ test('every link is a picture with its own name; the two site keys and the Patre
   for (const [name, , icon] of ME.socials) for (const size of ['desktop', 'phone']) for (const theme of ['dark', 'light']) { const d = files[`social-${name.toLowerCase().replace(' ', '-')}-${size}-${theme}.svg`]; assert.ok(d.out().includes(icons[icon].d), name); assert.equal(d.min, 16, name); }
 });
 
+test('downloads: every release and every file, no drafts, no checksum files', async () => {
+  const post = answer(fixture(), {}, {
+    carozerra: [{ files: [['a.deb', 1], ['a.exe', 20], ['a.apk', 300], ['a.dmg', 4000], ['a.rpm', 50000]] }, { files: [] }, { draft: true, files: [['b.deb', 7e6]] }, { files: [['c.deb', 100000]] }, { files: [['d.deb', 1000000]] }],
+    preen: [{ files: [['SHA256SUMS', 1e6], ['preen.deb', 3], ['sha512sums.txt', 1e6], ['preen_checksums.txt', 1e6], ['preen.deb.sha256', 1e6], ['preen.deb.sig', 1e6], ['preen.deb.asc', 1e6], ['preen.AppImage', 4], ['preen-checksum-tool.deb', 5]] }],
+  });
+  const raw = await load('x', post); assert.deepEqual(raw.downloads, { carozerra: 1154321, preen: 12, tokenplan: 0, 'awesome-ai-coding': 0, 'always-pnpm': 0, 'orca-agency-bots': 0 });
+  assert.deepEqual(shape(raw).projects.map(p => p.downloads), [1154321, 12, 0, 0, 0, 0]);
+  const gone = shape.bind(null, { ...raw, downloads: { ...raw.downloads, preen: undefined } }); assert.throws(gone, /downloads of preen/);
+});
+
+test('downloads are shown above zero only, on all six units, in the picture and in its alt text', () => {
+  const icon = JSON.parse(readFileSync(new URL('data/octicons.json', import.meta.url))).download;
+  for (const [n, words] of [[0, null], [1, '1 download'], [906, '906 downloads'], [12345, '12,345 downloads'], [98765, '98,765 downloads']]) for (const stars of [0, 155, 98765]) {
+    const data = shape(fixture({ downloads: n, stars })), page = readme(data), files = render(data);
+    assert.equal(page.match(/[\d,]+ downloads?\b/g)?.length ?? 0, words ? 6 : 0); if (words) assert.equal(page.split(`, ${words}, version 1.2.3.`).length + page.split(`, ${words}. View`).length - 2, 6);
+    for (const [f, d] of Object.entries(files)) { assert.deepEqual(d.bad, [], `${f} with ${n} downloads and ${stars} stars`); assert.ok(d.min >= 13, f); }
+    for (const [i, p] of ME.projects.entries()) for (const size of ['desktop-dark', 'desktop-light', 'phone-dark', 'phone-light']) assert.equal(files[`${i < 2 ? 'repo' : 'project'}-${p.repo}-${size}.svg`].out().includes(icon), n > 0, `${p.repo} ${size} ${n}`);
+  }
+});
+
 const LONG = 'Resolve <relative> "paths" & `configs` in Husky hooks, workspaces and monorepos from the repository root instead of the current directory 🚀';
 const CASES = {
   'nothing this week': fixture({ n: i => i < 7 ? 0 : 4 }),
   'one contribution all year': fixture({ n: i => i === 200 ? 1 : 0 }),
-  'very busy, 54 columns, big star counts': fixture({ weeks: 54, n: i => 90 + i % 400, stars: 98765 }),
+  'very busy, 54 columns, big star and download counts': fixture({ weeks: 54, n: i => 90 + i % 400, stars: 98765, downloads: 1234567 }),
   'new year': fixture({ end: '2027-01-01' }), 'end of year': fixture({ end: '2026-12-31' }), 'middle of a month': fixture({ end: '2027-06-16' }),
   ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(k => [`${k} merged, long titles`, fixture({ prs: Array.from({ length: k }, (_, i) => pr(12345 + i, { title: LONG }, { name: 'a-very-long-repository-name-indeed', stargazerCount: 234567 })) })])),
 };
@@ -123,7 +151,9 @@ test('bars are drawn to scale and the best week is the tallest', () => {
 test('a failed run changes nothing; a good run clears old pull requests', async () => {
   const dir = mkdtempSync(`${tmpdir()}/profile-`), root = pathToFileURL(`${dir}/`); mkdirSync(`${dir}/assets`);
   writeFileSync(`${dir}/assets/merged-6-desktop-dark.svg`, 'old'); writeFileSync(`${dir}/assets/photo.jpeg`, 'mine'); writeFileSync(`${dir}/README.md`, 'old');
-  for (const post of [async () => new Response('', { status: 401 }), answer(fixture(), { data: null }), answer(fixture({ n: () => 0 }))]) await assert.rejects(main({ token: 'x', post, root }));
+  // everything answers except the releases
+  const noReleases = status => async (url, o) => JSON.parse(o.body).query.includes('releases(') ? new Response(JSON.stringify({ data: { repository: null } }), { status }) : answer(fixture())(url, o);
+  for (const post of [async () => new Response('', { status: 401 }), answer(fixture(), { data: null }), answer(fixture({ n: () => 0 })), noReleases(401), noReleases(200)]) await assert.rejects(main({ token: 'x', post, root }));
   assert.deepEqual(readdirSync(`${dir}/assets`), ['merged-6-desktop-dark.svg', 'photo.jpeg']); assert.equal(readFileSync(`${dir}/README.md`, 'utf8'), 'old');
   await main({ token: 'x', post: answer(fixture()), root });
   const now = readdirSync(`${dir}/assets`); assert.ok(!now.includes('merged-6-desktop-dark.svg')); assert.ok(now.includes('photo.jpeg')); assert.ok(now.includes('merged-1-desktop-dark.svg'));

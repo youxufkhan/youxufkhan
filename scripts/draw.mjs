@@ -221,12 +221,13 @@ export function heroKey(data, me, theme, phone, i) {
 
 // ---------- projects ----------
 // icon and text pairs on one line, shrunk together until they fit
-function stats(d, items, x, y, size, max, ink) {
-  const gap = 20, ic = s => s + 6, wide = s => items.reduce((t, [i, l]) => t + (i ? ic(s) : 0) + d.tw('bold', l, s) + gap, -gap); while (size > 13 && wide(size) > max) size -= .25;
-  if (wide(size) > max) d.bad.push(`"${items.map(q => q[1]).join(' ')}" does not fit its line`);
+const statsW = (d, items, size, gap = 20) => items.reduce((t, [i, l]) => t + (i ? size + 6 : 0) + d.tw('bold', l, size) + gap, -gap);
+function stats(d, items, x, y, size, max, ink, gap = 20) {
+  const ic = s => s + 6; while (size > 13 && statsW(d, items, size, gap) > max) size -= .25;
+  if (statsW(d, items, size, gap) > max) d.bad.push(`"${items.map(q => q[1]).join(' ')}" does not fit its line`);
   return items.map(([i, l]) => { const s = (i === 'dot' ? circ(x + size / 2, y - size * .35, size * .33, d.c.led) : i ? d.icon(i, x, y - size * .85, size, ink) : '') + d.t('bold', l, x + (i ? ic(size) : 0), y, size, { fill: ink }); x += (i ? ic(size) : 0) + d.tw('bold', l, size) + gap; return s; }).join('');
 }
-const facts = (p, zeros) => [(zeros || p.stars) && ['star', count(p.stars, 'star')], (zeros || p.forks) && ['fork', count(p.forks, 'fork')], p.language && ['dot', p.language], p.version && ['', `Version ${version(p.version)}`]].filter(Boolean);
+const facts = (p, zeros) => [(zeros || p.stars) && ['star', count(p.stars, 'star')], (zeros || p.forks) && ['fork', count(p.forks, 'fork')], p.downloads && ['download', count(p.downloads, 'download')], p.language && ['dot', p.language], p.version && ['', `Version ${version(p.version)}`]].filter(Boolean);
 // Every loop changes in steps, a few times a second. A smooth fade makes browsers repaint the whole picture 60 times a second.
 // the real clip from the project: rests on its first frame, drives on, dissolves back to the start
 function clip(d, x, y, k) {
@@ -270,8 +271,10 @@ export function featured(data, me, theme, phone, i) {
   return d;
 }
 export function featuredRepo(data, me, theme, phone, i) {
-  const p = data.projects[i], f = facts(p, true), g = glassH(p), d = casing(data, theme, phone, i, 1, `View ${p.full} on GitHub`), [x, y, lh] = phone ? [20, g + 111, 25] : [30, 253, 23];
-  return d.add(stats(d, f.slice(0, 2), x, y, 16, 310, d.c.silk), stats(d, f.slice(2), x, y + lh, 16, 310, d.c.silk), phone ? key(d, 18, g + 152, 314, 44, 'github', 'View on GitHub', 17, { end: 'out' }) : key(d, 372, 239, 206, 36, 'github', 'View on GitHub', 16, { end: 'out' }));
+  const p = data.projects[i], f = facts(p, true), g = glassH(p), d = casing(data, theme, phone, i, 1, `View ${p.full} on GitHub`), [x, y, lh] = phone ? [20, g + 111, 25] : [30, 253, 23], max = 312, gap = 16;
+  // counts on the first line, language and version on the second; very long counts push the downloads down. Both lines share one size
+  const first = p.downloads && statsW(d, f.slice(0, 3), 14, gap) <= max ? 3 : 2, lines = [f.slice(0, first), f.slice(first)]; let size = 16; while (size > 13 && lines.some(l => statsW(d, l, size, gap) > max)) size -= .25;
+  return d.add(...lines.map((l, j) => stats(d, l, x, y + j * lh, size, max, d.c.silk, gap)), phone ? key(d, 18, g + 152, 314, 44, 'github', 'View on GitHub', 17, { end: 'out' }) : key(d, 372, 239, 206, 36, 'github', 'View on GitHub', 16, { end: 'out' }));
 }
 export function featuredSite(data, me, theme, phone, i) {
   const p = data.projects[i], d = casing(data, theme, phone, i, 2, p.siteAlt);
@@ -284,7 +287,9 @@ export function small(data, me, theme, phone, i) {
   d.add(d.icon('repo', x + 18, 17, 17, c.silk), d.t('bold', p.full, x + 41, 31, z, { fill: c.silk, max: w - 110 }), d.icon('github', e - 58, 17, 17, c.silk), d.icon('out', e - 33, 18, 15, c.silk2));
   const size = phone ? 17 : 16.5, lines = Math.min(2, d.wrap('bold', p.text, size, w - 58).length);
   display(d, x + 12, 44, w - 24, 86, d.p('bold', p.text, x + 28, 93 - (lines - 1) * 11.5, size, w - 58, 23, { fill: c.dim, most: 2 }), 6);
-  return d.add(stats(d, facts(p, false), x + 18, H - 29, 15, w - 36, c.silk));
+  // one line only: what does not fit is left out from the end, the alt text has it all
+  const f = facts(p, false); while (f.length > 1 && statsW(d, f, 13) > w - 36) f.pop();
+  return d.add(stats(d, f, x + 18, H - 29, 15, w - 36, c.silk));
 }
 
 // ---------- merged pull requests: a patch panel, one lead per pull request ----------
